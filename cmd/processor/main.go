@@ -27,6 +27,7 @@ func main() {
 	databaseURL := flag.String("db", envOr("DATABASE_URL", "postgres://headway:headway@localhost:5432/headway"), "Postgres URL")
 	stallAfter := flag.Duration("stall-after", 5*time.Minute, "how long a vehicle in service must stay put to count as stalled")
 	moveRadius := flag.Float64("move-radius", 50, "meters a vehicle must travel from where it stopped to count as moving")
+	silentAfter := flag.Duration("silent-after", 10*time.Minute, "close a stall once its vehicle has not reported for this long")
 	metricsAddr := flag.String("metrics", ":9102", "address for the /metrics endpoint")
 	flag.Parse()
 
@@ -80,6 +81,7 @@ func main() {
 		DLQTopic:         topics.VehiclePositionsDLQ,
 		MoveRadiusMeters: *moveRadius,
 		StallAfter:       *stallAfter,
+		SilentAfter:      *silentAfter,
 	}, kafka, db, log).Run(ctx)
 	// Restore default signal handling so a second Ctrl+C exits immediately if
 	// shutdown stalls.

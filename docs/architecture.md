@@ -92,9 +92,25 @@ of that trip, and has stayed within 50 m of where it stopped for 5 minutes or mo
 - **One stall, one incident:** the id is `stalled:<vehicle>:<moved_at>`. Later
   reports of the same stall update `last_seen_at`; moving out of the radius sets
   `resolved_at`.
+- **Silent vehicles:** a vehicle that stops reporting cannot be judged. After 10
+  minutes without a report its stall is closed with `resolution = 'silent'` at its
+  last report. "Now" is the newest report in the feed, not the wall clock, so a
+  replay expires exactly what live processing would have, and a feed outage does
+  not mass-close every stall. If the vehicle returns still stuck, the same
+  incident reopens.
 - **Known gaps, measured in M4:** long dwells at major stations, detours, and GPS
   drift near tall buildings can produce false stalls. The thresholds are flags so
   they can be tuned against hand-labelled cases.
+
+## Static schedule (M4a)
+
+`cmd/gtfsload` downloads MBTA's static GTFS and replaces the `gtfs_*` tables in a
+single transaction, streaming rows with Postgres `COPY`. Readers see the old
+schedule or the new one, never a mix, and a malformed file leaves the previous
+schedule untouched. Times are stored as seconds after midnight of the service
+day, because GTFS writes a trip that runs past midnight as `25:10:00`. On a
+synthetic feed of MBTA's size (2 million stop times) a load takes under 10
+seconds.
 
 ### Why replays are safe
 

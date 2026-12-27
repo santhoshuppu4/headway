@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -89,7 +90,7 @@ func (s *store) applyReport(ctx context.Context, tx pgx.Tx, rep report, stats *b
 
 	if outcome.Moved {
 		resolved, err := tx.Exec(ctx, `
-			UPDATE incidents SET resolved_at = $2, updated_at = now()
+			UPDATE incidents SET resolved_at = $2, resolution = 'moved', updated_at = now()
 			WHERE vehicle_id = $1 AND kind = 'stalled' AND resolved_at IS NULL`,
 			rep.VehicleID, rep.ReportedAt)
 		if err != nil {
@@ -109,7 +110,11 @@ func (s *store) applyReport(ctx context.Context, tx pgx.Tx, rep report, stats *b
 			jsonb_build_object('stop_sequence', $11::int))
 		ON CONFLICT (incident_id) DO UPDATE SET
 			last_seen_at = GREATEST(incidents.last_seen_at, EXCLUDED.last_seen_at),
-			lat = EXCLUDED.lat, lon = EXCLUDED.lon, updated_at = now()
+			lat = EXCLUDED.lat, lon = EXCLUDED.lon, updated_at = now(),
+			-- A vehicle that went silent and came back still stuck reopens the
+			-- same stall instead of starting a new one.
+			resolved_at = CASE WHEN incidents.resolution = 'silent' THEN NULL ELSE incidents.resolved_at END,
+			resolution = CASE WHEN incidents.resolution = 'silent' THEN NULL ELSE incidents.resolution END
 		RETURNING (xmax = 0)`,
 		stallIncidentID(rep.VehicleID, next.MovedAt), rep.RouteID, rep.DirectionID, rep.VehicleID, rep.TripID,
 		rep.StopID, rep.Lat, rep.Lon, next.MovedAt, rep.ReportedAt, int(rep.StopSequence),
@@ -121,4 +126,27 @@ func (s *store) applyReport(ctx context.Context, tx pgx.Tx, rep report, stats *b
 		stats.Opened++
 	}
 	return nil
+}
+
+// expireSilent resolves stalls whose vehicle has not reported for silentAfter.
+// "Now" is the newest report in vehicle_tracks, not the wall clock: replaying
+// old data then expires exactly what it would have live, and a feed outage
+// (no new reports at all) does not mass-resolve every open stall. It is capped
+// at the wall clock so one vehicle with a clock set in the future cannot
+// expire everything else.
+func (s *store) expireSilent(ctx context.Context, silentAfter time.Duration) (int, error) {
+	expired, err := s.db.Exec(ctx, `
+		WITH feed_clock AS (SELECT LEAST(max(reported_at), now()) AS now FROM vehicle_tracks)
+		UPDATE incidents
+		SET resolved_at = vehicle_tracks.reported_at, resolution = 'silent', updated_at = now()
+		FROM vehicle_tracks, feed_clock
+		WHERE incidents.vehicle_id = vehicle_tracks.vehicle_id
+			AND incidents.kind = 'stalled'
+			AND incidents.resolved_at IS NULL
+			AND vehicle_tracks.reported_at < feed_clock.now - make_interval(secs => $1)`,
+		silentAfter.Seconds())
+	if err != nil {
+		return 0, fmt.Errorf("expire silent stalls: %w", err)
+	}
+	return int(expired.RowsAffected()), nil
 }

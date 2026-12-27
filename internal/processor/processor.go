@@ -15,13 +15,15 @@ type Config struct {
 	DLQTopic         string
 	MoveRadiusMeters float64
 	StallAfter       time.Duration
+	SilentAfter      time.Duration
 }
 
 type Processor struct {
-	kafka    *kgo.Client
-	store    *store
-	dlqTopic string
-	log      *slog.Logger
+	kafka       *kgo.Client
+	store       *store
+	dlqTopic    string
+	silentAfter time.Duration
+	log         *slog.Logger
 }
 
 // New expects kafka to be a consumer-group client created with
@@ -29,10 +31,11 @@ type Processor struct {
 // here, only after the batch is durable in Postgres.
 func New(cfg Config, kafka *kgo.Client, db *pgxpool.Pool, log *slog.Logger) *Processor {
 	return &Processor{
-		kafka:    kafka,
-		store:    &store{db: db, rules: rules{MoveRadiusMeters: cfg.MoveRadiusMeters, StallAfter: cfg.StallAfter}},
-		dlqTopic: cfg.DLQTopic,
-		log:      log,
+		kafka:       kafka,
+		store:       &store{db: db, rules: rules{MoveRadiusMeters: cfg.MoveRadiusMeters, StallAfter: cfg.StallAfter}},
+		dlqTopic:    cfg.DLQTopic,
+		silentAfter: cfg.SilentAfter,
+		log:         log,
 	}
 }
 
@@ -76,6 +79,15 @@ func (p *Processor) Run(ctx context.Context) {
 			recordsTotal.WithLabelValues("dead_lettered").Add(float64(len(poison)))
 		}
 
+		if len(reports) > 0 {
+			expired, err := p.store.expireSilent(ctx, p.silentAfter)
+			if err != nil {
+				// Not fatal: the next batch runs the same sweep.
+				p.log.Warn("expiring silent stalls", "err", err)
+			}
+			incidentsResolved.WithLabelValues("stalled", "silent").Add(float64(expired))
+		}
+
 		now := time.Now()
 		for _, published := range feedTimes {
 			if !published.IsZero() {
@@ -108,7 +120,7 @@ func (p *Processor) applyUntilDurable(ctx context.Context, reports []report) boo
 			recordsTotal.WithLabelValues("applied").Add(float64(stats.Applied))
 			recordsTotal.WithLabelValues("outdated").Add(float64(stats.Outdated))
 			incidentsOpened.WithLabelValues("stalled").Add(float64(stats.Opened))
-			incidentsResolved.WithLabelValues("stalled").Add(float64(stats.Resolved))
+			incidentsResolved.WithLabelValues("stalled", "moved").Add(float64(stats.Resolved))
 			p.log.Info("applied batch",
 				"reports", len(reports), "applied", stats.Applied, "outdated", stats.Outdated,
 				"opened", stats.Opened, "resolved", stats.Resolved)

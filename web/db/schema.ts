@@ -1,5 +1,7 @@
 import { isNull, sql } from "drizzle-orm";
 import {
+  boolean,
+  date,
   doublePrecision,
   index,
   integer,
@@ -7,6 +9,8 @@ import {
   pgEnum,
   pgTable,
   pgView,
+  primaryKey,
+  smallint,
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
@@ -16,6 +20,10 @@ const tz = { withTimezone: true } as const;
 // All kinds are declared up front: adding a value to a Postgres enum later
 // cannot run inside a transaction, which complicates migrations.
 export const incidentKind = pgEnum("incident_kind", ["stalled", "late", "bunching", "gap"]);
+
+// moved: the vehicle left the spot. silent: it stopped reporting, so we can no
+// longer tell. cleared: the condition ended (used by lateness and bunching).
+export const incidentResolution = pgEnum("incident_resolution", ["moved", "silent", "cleared"]);
 
 // One row per vehicle, owned by the processor. The anchor is where the vehicle
 // was when it last moved; measuring distance from the anchor instead of the
@@ -50,6 +58,7 @@ export const incidents = pgTable(
     startedAt: timestamp("started_at", tz).notNull(),
     lastSeenAt: timestamp("last_seen_at", tz).notNull(),
     resolvedAt: timestamp("resolved_at", tz),
+    resolution: incidentResolution("resolution"),
     detail: jsonb("detail").notNull().default(sql`'{}'::jsonb`),
     createdAt: timestamp("created_at", tz).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", tz).notNull().defaultNow(),
@@ -82,4 +91,78 @@ export const openIncidents = pgView("open_incidents").as((qb) =>
     })
     .from(incidents)
     .where(isNull(incidents.resolvedAt)),
+);
+
+// Static schedule (GTFS), replaced wholesale by cmd/gtfsload. Times are seconds
+// after midnight of the service day and can exceed 86400: GTFS writes a trip
+// that runs past midnight as 25:10:00.
+
+export const gtfsFeed = pgTable("gtfs_feed", {
+  feedVersion: text("feed_version").primaryKey(),
+  sourceUrl: text("source_url").notNull(),
+  loadedAt: timestamp("loaded_at", tz).notNull().defaultNow(),
+  stopTimes: integer("stop_times").notNull(),
+});
+
+export const gtfsRoutes = pgTable("gtfs_routes", {
+  routeId: text("route_id").primaryKey(),
+  shortName: text("short_name"),
+  longName: text("long_name"),
+  routeType: smallint("route_type").notNull(),
+});
+
+export const gtfsStops = pgTable("gtfs_stops", {
+  stopId: text("stop_id").primaryKey(),
+  name: text("name").notNull(),
+  lat: doublePrecision("lat"),
+  lon: doublePrecision("lon"),
+  parentStation: text("parent_station"),
+});
+
+export const gtfsTrips = pgTable(
+  "gtfs_trips",
+  {
+    tripId: text("trip_id").primaryKey(),
+    routeId: text("route_id").notNull(),
+    serviceId: text("service_id").notNull(),
+    directionId: smallint("direction_id"),
+    headsign: text("headsign"),
+  },
+  (t) => [index("gtfs_trips_route").on(t.routeId, t.directionId)],
+);
+
+export const gtfsStopTimes = pgTable(
+  "gtfs_stop_times",
+  {
+    tripId: text("trip_id").notNull(),
+    stopSequence: integer("stop_sequence").notNull(),
+    stopId: text("stop_id").notNull(),
+    arrivalSeconds: integer("arrival_seconds"),
+    departureSeconds: integer("departure_seconds"),
+  },
+  (t) => [primaryKey({ columns: [t.tripId, t.stopSequence] }), index("gtfs_stop_times_stop").on(t.stopId)],
+);
+
+export const gtfsCalendar = pgTable("gtfs_calendar", {
+  serviceId: text("service_id").primaryKey(),
+  monday: boolean("monday").notNull(),
+  tuesday: boolean("tuesday").notNull(),
+  wednesday: boolean("wednesday").notNull(),
+  thursday: boolean("thursday").notNull(),
+  friday: boolean("friday").notNull(),
+  saturday: boolean("saturday").notNull(),
+  sunday: boolean("sunday").notNull(),
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date").notNull(),
+});
+
+export const gtfsCalendarDates = pgTable(
+  "gtfs_calendar_dates",
+  {
+    serviceId: text("service_id").notNull(),
+    serviceDate: date("service_date").notNull(),
+    // 1 adds service on this date, 2 removes it.
+    exceptionType: smallint("exception_type").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.serviceId, t.serviceDate] })],
 );

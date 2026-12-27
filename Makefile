@@ -3,7 +3,7 @@ RPK := $(COMPOSE) exec redpanda rpk
 PSQL := $(COMPOSE) exec postgres psql -U headway -d headway
 TEST_DB_URL := postgres://headway:headway@localhost:5432/headway_test
 
-.PHONY: setup probe test test-integration up down ps migrate ingest process \
+.PHONY: setup probe test test-integration up down ps migrate schedule ingest process \
 	topics offsets peek metrics incidents tracks
 
 setup:
@@ -19,7 +19,7 @@ test:
 test-integration:
 	$(COMPOSE) exec -T postgres psql -U headway -d headway -tc "SELECT 1 FROM pg_database WHERE datname = 'headway_test'" | grep -q 1 \
 		|| $(COMPOSE) exec -T postgres createdb -U headway headway_test
-	HEADWAY_TEST_DATABASE_URL=$(TEST_DB_URL) go test -race -count=1 -v ./internal/processor/ | grep -E '^(--- |ok|FAIL)'
+	HEADWAY_TEST_DATABASE_URL=$(TEST_DB_URL) go test -race -count=1 -v ./internal/... | grep -E '^(--- |ok|FAIL)'
 
 up:
 	$(COMPOSE) up -d --wait
@@ -33,6 +33,10 @@ ps:
 migrate:
 	cd web && npm ci --silent && npx drizzle-kit migrate
 	$(PSQL) -c '\dt'
+
+schedule:
+	go run ./cmd/gtfsload
+	$(PSQL) -c "SELECT feed_version, loaded_at, stop_times FROM gtfs_feed"
 
 ingest:
 	go run ./cmd/ingester -record recordings
@@ -56,7 +60,7 @@ metrics:
 
 incidents:
 	$(PSQL) -c "SELECT kind, route_id, vehicle_id, stop_id, started_at, duration_seconds FROM open_incidents ORDER BY started_at"
-	$(PSQL) -c "SELECT count(*) FILTER (WHERE resolved_at IS NULL) AS open, count(*) FILTER (WHERE resolved_at IS NOT NULL) AS resolved FROM incidents"
+	$(PSQL) -c "SELECT count(*) FILTER (WHERE resolved_at IS NULL) AS open, count(*) FILTER (WHERE resolution = 'moved') AS moved, count(*) FILTER (WHERE resolution = 'silent') AS silent, count(*) FILTER (WHERE resolved_at IS NOT NULL AND resolution IS NULL) AS resolved_before_m4a FROM incidents"
 
 tracks:
 	$(PSQL) -c "SELECT count(*) AS vehicles, count(trip_id) AS in_service, max(reported_at) AS latest_report FROM vehicle_tracks"

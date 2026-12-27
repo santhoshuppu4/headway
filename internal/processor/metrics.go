@@ -18,8 +18,8 @@ var (
 
 	incidentsResolved = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "headway_processor_incidents_resolved_total",
-		Help: "Incidents marked resolved.",
-	}, []string{"kind"})
+		Help: "Incidents marked resolved, by how they ended (moved, silent).",
+	}, []string{"kind", "resolution"})
 
 	batchSeconds = promauto.NewHistogram(prometheus.HistogramOpts{
 		Name:    "headway_processor_batch_seconds",
