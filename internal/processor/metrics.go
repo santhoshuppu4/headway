@@ -1,0 +1,35 @@
+package processor
+
+import (
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promauto"
+)
+
+var (
+	recordsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "headway_processor_records_total",
+		Help: "Vehicle records by outcome (applied, outdated, skipped, dead_lettered).",
+	}, []string{"outcome"})
+
+	incidentsOpened = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "headway_processor_incidents_opened_total",
+		Help: "New incidents written to Postgres.",
+	}, []string{"kind"})
+
+	incidentsResolved = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "headway_processor_incidents_resolved_total",
+		Help: "Incidents marked resolved.",
+	}, []string{"kind"})
+
+	batchSeconds = promauto.NewHistogram(prometheus.HistogramOpts{
+		Name:    "headway_processor_batch_seconds",
+		Help:    "Time to apply one poll's reports in a single Postgres transaction.",
+		Buckets: prometheus.ExponentialBuckets(0.001, 2, 14),
+	})
+
+	pipelineSeconds = promauto.NewHistogram(prometheus.HistogramOpts{
+		Name:    "headway_processor_pipeline_seconds",
+		Help:    "From the agency publishing a feed snapshot to its reports being durable in Postgres.",
+		Buckets: prometheus.ExponentialBuckets(0.25, 2, 10),
+	})
+)

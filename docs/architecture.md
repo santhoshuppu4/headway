@@ -76,6 +76,38 @@ flowchart LR
   loop. (franz-go's own delivery timeout counts from the record timestamp, which
   is the vehicle's report time, so it would fail any report older than the timeout.)
 
+## Stall detection (M3)
+
+A vehicle is **stalled** when it is assigned to a trip, is not at the first stop
+of that trip, and has stayed within 50 m of where it stopped for 5 minutes or more.
+
+- **Distance is measured from an anchor:** the position where the vehicle last
+  moved, stored in `vehicle_tracks`. Comparing each report with the previous one
+  would miss a bus creeping 10 m per report.
+- **Layovers are excluded:** buses routinely wait several minutes at the first
+  stop of a trip (`current_stop_sequence <= 1`). Flagging those would bury real
+  stalls.
+- **Starting a new trip resets the anchor**, so a bus that finishes one trip and
+  waits for its next is not carried over as one long stall.
+- **One stall, one incident:** the id is `stalled:<vehicle>:<moved_at>`. Later
+  reports of the same stall update `last_seen_at`; moving out of the radius sets
+  `resolved_at`.
+- **Known gaps, measured in M4:** long dwells at major stations, detours, and GPS
+  drift near tall buildings can produce false stalls. The thresholds are flags so
+  they can be tuned against hand-labelled cases.
+
+### Why replays are safe
+
+The processor commits Kafka offsets only after the Postgres transaction for the
+batch commits. A crash in between replays the batch, and every replayed report
+has `reported_at <= vehicle_tracks.reported_at`, so it is recognised as outdated
+and skipped before touching incidents. The integration test replays a full
+stream and asserts that nothing changes.
+
+If Postgres is down, the processor retries the batch with backoff and does not
+poll or commit, so no record is skipped. A record that cannot be decoded goes to
+`vehicle.positions.dlq` with the error and its source offset in headers.
+
 ## Failure modes we will test (M7)
 
 | Failure | Expected behaviour | How we prove it |

@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
@@ -18,8 +17,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"github.com/santhoshuppu4/headway/internal/gtfsrt"
 	"github.com/santhoshuppu4/headway/internal/ingest"
-	"github.com/twmb/franz-go/pkg/kadm"
-	"github.com/twmb/franz-go/pkg/kerr"
+	"github.com/santhoshuppu4/headway/internal/topics"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
@@ -59,15 +57,15 @@ func main() {
 	cfg := ingest.Config{
 		VehiclesURL:  *vehiclesURL,
 		TripsURL:     *tripsURL,
-		VehicleTopic: "vehicle.positions",
-		TripTopic:    "trip.updates",
+		VehicleTopic: topics.VehiclePositions,
+		TripTopic:    topics.TripUpdates,
 		Interval:     *interval,
 		MaxBackoff:   2 * time.Minute,
 		StaleAfter:   gtfsrt.StaleAfter,
 		RecordDir:    *recordDir,
 	}
 	setupCtx, cancelSetup := context.WithTimeout(ctx, 30*time.Second)
-	err = ensureTopics(setupCtx, kafka, int32(*partitions), cfg.VehicleTopic, cfg.TripTopic)
+	err = topics.Ensure(setupCtx, kafka, int32(*partitions), cfg.VehicleTopic, cfg.TripTopic)
 	cancelSetup()
 	if err != nil {
 		log.Error("creating topics", "err", err)
@@ -84,6 +82,9 @@ func main() {
 
 	log.Info("ingesting", "brokers", *brokers, "interval", *interval, "metrics", *metricsAddr, "record_dir", *recordDir)
 	ingest.New(cfg, gtfsrt.NewClient(10*time.Second), kafka, log).Run(ctx)
+	// Restore default signal handling so a second Ctrl+C exits immediately if
+	// shutdown stalls.
+	stop()
 
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -92,17 +93,4 @@ func main() {
 	}
 	metrics.Shutdown(shutdown)
 	log.Info("stopped")
-}
-
-func ensureTopics(ctx context.Context, kafka *kgo.Client, partitions int32, topics ...string) error {
-	created, err := kadm.NewClient(kafka).CreateTopics(ctx, partitions, 1, nil, topics...)
-	if err != nil {
-		return err
-	}
-	for _, topic := range created.Sorted() {
-		if topic.Err != nil && !errors.Is(topic.Err, kerr.TopicAlreadyExists) {
-			return fmt.Errorf("topic %s: %w", topic.Topic, topic.Err)
-		}
-	}
-	return nil
 }
