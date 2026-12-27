@@ -16,6 +16,7 @@ type Config struct {
 	MoveRadiusMeters float64
 	StallAfter       time.Duration
 	SilentAfter      time.Duration
+	LayoverStops     int
 }
 
 type Processor struct {
@@ -31,8 +32,12 @@ type Processor struct {
 // here, only after the batch is durable in Postgres.
 func New(cfg Config, kafka *kgo.Client, db *pgxpool.Pool, log *slog.Logger) *Processor {
 	return &Processor{
-		kafka:       kafka,
-		store:       &store{db: db, rules: rules{MoveRadiusMeters: cfg.MoveRadiusMeters, StallAfter: cfg.StallAfter}},
+		kafka: kafka,
+		store: &store{db: db, rules: rules{
+			MoveRadiusMeters: cfg.MoveRadiusMeters,
+			StallAfter:       cfg.StallAfter,
+			LayoverStops:     cfg.LayoverStops,
+		}},
 		dlqTopic:    cfg.DLQTopic,
 		silentAfter: cfg.SilentAfter,
 		log:         log,
@@ -121,9 +126,10 @@ func (p *Processor) applyUntilDurable(ctx context.Context, reports []report) boo
 			recordsTotal.WithLabelValues("outdated").Add(float64(stats.Outdated))
 			incidentsOpened.WithLabelValues("stalled").Add(float64(stats.Opened))
 			incidentsResolved.WithLabelValues("stalled", "moved").Add(float64(stats.Resolved))
+			stallsSuppressed.WithLabelValues("layover").Add(float64(stats.Layover))
 			p.log.Info("applied batch",
 				"reports", len(reports), "applied", stats.Applied, "outdated", stats.Outdated,
-				"opened", stats.Opened, "resolved", stats.Resolved)
+				"opened", stats.Opened, "resolved", stats.Resolved, "layover", stats.Layover)
 			return true
 		}
 		if ctx.Err() != nil {

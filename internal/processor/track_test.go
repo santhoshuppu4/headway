@@ -12,7 +12,7 @@ import (
 
 var (
 	start     = time.Date(2026, 12, 27, 14, 0, 0, 0, time.UTC)
-	testRules = rules{MoveRadiusMeters: 50, StallAfter: 5 * time.Minute}
+	testRules = rules{MoveRadiusMeters: 50, StallAfter: 5 * time.Minute, LayoverStops: 2}
 )
 
 // metersNorth offsets a latitude; one degree of latitude is ~111,195 m.
@@ -62,13 +62,27 @@ func TestStallOpensAfterThresholdEvenWhileCreeping(t *testing.T) {
 	}
 }
 
-func TestLayoverAtFirstStopIsNotAStall(t *testing.T) {
-	waiting := busAt(0, 0)
-	waiting.StopSequence = 1
-	later := waiting
-	later.ReportedAt = start.Add(20 * time.Minute)
-	if replay(waiting, later)[1].Stalled {
-		t.Fatal("a bus waiting at the first stop of its trip was flagged as stalled")
+func TestLayoverZone(t *testing.T) {
+	cases := []struct {
+		name     string
+		sequence uint32
+		position tripPosition
+		want     bool
+	}{
+		{"first stop", 310, tripPosition{Known: true, StopsBefore: 0, StopsAfter: 34}, true},
+		{"second stop", 320, tripPosition{Known: true, StopsBefore: 1, StopsAfter: 33}, true},
+		{"mid-route", 490, tripPosition{Known: true, StopsBefore: 17, StopsAfter: 21}, false},
+		{"second to last", 700, tripPosition{Known: true, StopsBefore: 33, StopsAfter: 1}, true},
+		{"last stop", 710, tripPosition{Known: true, StopsBefore: 34, StopsAfter: 0}, true},
+		{"unknown trip, sequence 1", 1, tripPosition{}, true},
+		{"unknown trip, mid sequence", 7, tripPosition{}, false},
+	}
+	for _, tc := range cases {
+		rep := busAt(0, 0)
+		rep.StopSequence = tc.sequence
+		if got := testRules.inLayoverZone(rep, tc.position); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
 

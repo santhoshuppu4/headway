@@ -21,6 +21,11 @@ var (
 		Help: "Incidents marked resolved, by how they ended (moved, silent).",
 	}, []string{"kind", "resolution"})
 
+	stallsSuppressed = promauto.NewCounterVec(prometheus.CounterOpts{
+		Name: "headway_processor_stalls_suppressed_total",
+		Help: "Would-be stall reports not raised as incidents, by reason (layover).",
+	}, []string{"reason"})
+
 	batchSeconds = promauto.NewHistogram(prometheus.HistogramOpts{
 		Name:    "headway_processor_batch_seconds",
 		Help:    "Time to apply one poll's reports in a single Postgres transaction.",

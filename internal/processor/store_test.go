@@ -162,3 +162,57 @@ func TestMovingAwayRecordsResolution(t *testing.T) {
 		t.Fatalf("got %q, %v", resolution, err)
 	}
 }
+
+func TestScheduleSuppressesStallsNearTripEnds(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	s := &store{db: db, rules: testRules}
+
+	// trip-1 serves 10 stops numbered 10, 20, ..., 100, the way MBTA numbers them.
+	for sequence := 10; sequence <= 100; sequence += 10 {
+		if _, err := db.Exec(ctx, `INSERT INTO gtfs_stop_times (trip_id, stop_sequence, stop_id, arrival_seconds, departure_seconds)
+			VALUES ('trip-1', $1::int, 's' || $1::int, $1::int * 60, $1::int * 60)`, sequence); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stuckAt := func(vehicleID string, sequence uint32, tripID string) []report {
+		first, later := busAt(0, 0), busAt(6, 0)
+		for _, rep := range []*report{&first, &later} {
+			rep.VehicleID, rep.StopSequence, rep.TripID = vehicleID, sequence, tripID
+		}
+		return []report{first, later}
+	}
+
+	var batch []report
+	batch = append(batch, stuckAt("terminal", 10, "trip-1")...)
+	batch = append(batch, stuckAt("pull-out", 20, "trip-1")...)
+	batch = append(batch, stuckAt("arriving", 90, "trip-1")...)
+	batch = append(batch, stuckAt("mid-route", 50, "trip-1")...)
+	batch = append(batch, stuckAt("added-trip", 50, "not-in-schedule")...)
+
+	stats, err := s.applyBatch(ctx, batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Opened != 2 || stats.Layover != 3 {
+		t.Fatalf("want 2 incidents and 3 layovers suppressed, got %+v", stats)
+	}
+
+	rows, err := db.Query(ctx, `SELECT vehicle_id, detail->>'trip_in_schedule', detail->>'stops_before' FROM incidents ORDER BY vehicle_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var vehicleID, inSchedule, stopsBefore string
+		if err := rows.Scan(&vehicleID, &inSchedule, &stopsBefore); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, vehicleID+":"+inSchedule+":"+stopsBefore)
+	}
+	want := []string{"added-trip:false:0", "mid-route:true:4"}
+	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("incidents: got %v, want %v", got, want)
+	}
+}

@@ -15,6 +15,7 @@ type batchStats struct {
 	Outdated int
 	Opened   int
 	Resolved int
+	Layover  int
 }
 
 type store struct {
@@ -102,12 +103,33 @@ func (s *store) applyReport(ctx context.Context, tx pgx.Tx, rep report, stats *b
 	if !outcome.Stalled {
 		return nil
 	}
+	// The schedule is only consulted for would-be stalls, a handful per batch,
+	// rather than for every report.
+	var position tripPosition
+	var stopTimes int
+	err = tx.QueryRow(ctx, `
+		SELECT count(*),
+			count(*) FILTER (WHERE stop_sequence < $2),
+			count(*) FILTER (WHERE stop_sequence > $2)
+		FROM gtfs_stop_times WHERE trip_id = $1`,
+		rep.TripID, int32(rep.StopSequence),
+	).Scan(&stopTimes, &position.StopsBefore, &position.StopsAfter)
+	if err != nil {
+		return fmt.Errorf("locate stop in trip: %w", err)
+	}
+	position.Known = stopTimes > 0
+	if s.rules.inLayoverZone(rep, position) {
+		stats.Layover++
+		return nil
+	}
+
 	var inserted bool
 	err = tx.QueryRow(ctx, `
 		INSERT INTO incidents
 			(incident_id, kind, route_id, direction_id, vehicle_id, trip_id, stop_id, lat, lon, started_at, last_seen_at, detail)
 		VALUES ($1, 'stalled', NULLIF($2, ''), $3, $4, NULLIF($5, ''), NULLIF($6, ''), $7, $8, $9, $10,
-			jsonb_build_object('stop_sequence', $11::int))
+			jsonb_build_object('stop_sequence', $11::int, 'trip_in_schedule', $12::bool,
+				'stops_before', $13::int, 'stops_after', $14::int))
 		ON CONFLICT (incident_id) DO UPDATE SET
 			last_seen_at = GREATEST(incidents.last_seen_at, EXCLUDED.last_seen_at),
 			lat = EXCLUDED.lat, lon = EXCLUDED.lon, updated_at = now(),
@@ -118,6 +140,7 @@ func (s *store) applyReport(ctx context.Context, tx pgx.Tx, rep report, stats *b
 		RETURNING (xmax = 0)`,
 		stallIncidentID(rep.VehicleID, next.MovedAt), rep.RouteID, rep.DirectionID, rep.VehicleID, rep.TripID,
 		rep.StopID, rep.Lat, rep.Lon, next.MovedAt, rep.ReportedAt, int(rep.StopSequence),
+		position.Known, position.StopsBefore, position.StopsAfter,
 	).Scan(&inserted)
 	if err != nil {
 		return fmt.Errorf("upsert stall: %w", err)

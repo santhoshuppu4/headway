@@ -4,7 +4,7 @@ PSQL := $(COMPOSE) exec postgres psql -U headway -d headway
 TEST_DB_URL := postgres://headway:headway@localhost:5432/headway_test
 
 .PHONY: setup probe test test-integration up down ps migrate schedule ingest process \
-	topics offsets peek metrics incidents tracks
+	topics offsets peek metrics incidents tracks stall-report
 
 setup:
 	go mod tidy
@@ -64,3 +64,6 @@ incidents:
 
 tracks:
 	$(PSQL) -c "SELECT count(*) AS vehicles, count(trip_id) AS in_service, max(reported_at) AS latest_report FROM vehicle_tracks"
+
+stall-report:
+	SINCE='$(SINCE)' $(COMPOSE) exec -T -e SINCE postgres psql -U headway -d headway < scripts/stall_quality.sql

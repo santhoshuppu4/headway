@@ -84,9 +84,15 @@ of that trip, and has stayed within 50 m of where it stopped for 5 minutes or mo
 - **Distance is measured from an anchor:** the position where the vehicle last
   moved, stored in `vehicle_tracks`. Comparing each report with the previous one
   would miss a bus creeping 10 m per report.
-- **Layovers are excluded:** buses routinely wait several minutes at the first
-  stop of a trip (`current_stop_sequence <= 1`). Flagging those would bury real
-  stalls.
+- **Layovers are excluded using the schedule:** vehicles routinely wait several
+  minutes near either end of a trip. Measured on live MBTA data before this rule,
+  34 of 38 stall alerts (89%) were within 2 stops of a trip end, at terminals
+  such as Medford/Tufts and Riverside or at bus garages. A would-be stall within
+  2 stops of either end of its scheduled trip is now suppressed and counted in
+  `headway_processor_stalls_suppressed_total`. Stop sequence numbers alone cannot
+  do this, because MBTA numbers stops 10, 20, 30..., so a trip can start at
+  sequence 310. Trips missing from the schedule fall back to treating only
+  sequence 0 or 1 as a trip start. `make stall-report` reruns the measurement.
 - **Starting a new trip resets the anchor**, so a bus that finishes one trip and
   waits for its next is not carried over as one long stall.
 - **One stall, one incident:** the id is `stalled:<vehicle>:<moved_at>`. Later
