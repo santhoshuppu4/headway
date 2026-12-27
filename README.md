@@ -1,0 +1,45 @@
+# headway
+
+Real-time transit reliability from live GTFS-Realtime feeds. headway streams
+every MBTA vehicle position into Kafka, detects service problems as they happen
+(stalled vehicles, bunched buses, late trips, service gaps), writes plain-English
+rider alerts with an LLM that falls back to templates when it is slow or wrong,
+and shows it all in a live web console.
+
+**Status:** Milestone 1 of 8 (design, repo setup, live feed probe).
+See [docs/architecture.md](docs/architecture.md) for the design.
+
+## Quickstart
+
+Requirements: Go 1.24+, Docker (with Docker Compose v2).
+
+```bash
+make setup   # download dependencies, writes go.sum
+make test    # vet + unit tests with the race detector
+make probe   # fetch the live MBTA feeds once and print a summary
+make up      # start Redpanda (Kafka API) and Postgres, wait until healthy
+make ps      # both services should show "healthy"
+make down
+```
+
+## Milestones
+
+| | Milestone | Done when |
+|---|---|---|
+| M1 | Design, repo, live feed probe | `make probe` prints live vehicles; `make up` is healthy; CI green |
+| M2 | Ingester into Kafka | positions flow into `vehicle.positions`, duplicates dropped, metrics exposed |
+| M3 | Schema + stalled/late detection | incidents in Postgres, idempotent under replay |
+| M4 | Bunching and gaps with the static schedule | detections checked against hand-labelled cases |
+| M5 | LLM rider alerts | structured output, timeout + fallback, eval set with accuracy and latency |
+| M6 | API + Next.js console | live incident feed over server-sent events, route reliability pages |
+| M7 | Hardening | integration tests, chaos test, Prometheus/Grafana, images built in CI |
+| M8 | Results | measured latency, throughput and detection numbers in BENCHMARKS.md |
+
+## Data
+
+MBTA GTFS-Realtime feeds (no API key). Use is governed by the MassDOT Developers
+License Agreement. headway polls no faster than every 10 seconds.
+
+## License
+
+MIT

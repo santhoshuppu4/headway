@@ -1,0 +1,87 @@
+# headway: architecture
+
+## Goal
+
+Detect transit service problems (stalled vehicles, buses bunching, late trips,
+service gaps) from live GTFS-Realtime feeds within seconds, turn them into
+plain-English rider alerts, and show them in a live web console, with every
+step measurable and safe to restart.
+
+## Data source
+
+MBTA (Boston) GTFS-Realtime, open, no API key:
+
+| Feed | URL | Used for |
+|---|---|---|
+| VehiclePositions | https://cdn.mbta.com/realtime/VehiclePositions.pb | where each vehicle is, which trip it serves |
+| TripUpdates | https://cdn.mbta.com/realtime/TripUpdates.pb | predicted arrival at upcoming stops |
+| Static GTFS | https://cdn.mbta.com/MBTA_GTFS.zip | routes, stops, scheduled times, shapes |
+
+Use is governed by the MassDOT Developers License Agreement. We poll no faster
+than every 10 seconds and identify ourselves with a User-Agent.
+
+## Components
+
+```mermaid
+flowchart LR
+  F[MBTA GTFS-RT feeds] -->|poll every 10 s| I[ingester · Go]
+  I -->|vehicle.positions<br/>key = vehicle_id| K[(Redpanda / Kafka)]
+  I -->|trip.updates<br/>key = trip_id| K
+  K --> P[processor · Go<br/>consumer group]
+  P -->|upsert by incident_id| DB[(PostgreSQL)]
+  P -->|incidents| K
+  P -.->|undecodable| DLQ[(*.dlq topics)]
+  K --> A[alerter · Go]
+  A -->|structured JSON, 3 s budget| LLM[LLM API]
+  A -->|on timeout / invalid output| T[template fallback]
+  A --> DB
+  DB --> API[api · Go<br/>REST + server-sent events]
+  API --> W[web · Next.js + TypeScript]
+  W -. schema and migrations: Drizzle .-> DB
+  I & P & A & API -->|/metrics| PR[Prometheus] --> G[Grafana]
+```
+
+| Component | Milestone | Responsibility |
+|---|---|---|
+| feedprobe | M1 | one-shot check that the feeds work and what they contain |
+| ingester | M2 | poll feeds, drop duplicate reports, publish keyed events |
+| schema + migrations | M3 | Drizzle (TypeScript) owns the Postgres schema; Go services use plain SQL |
+| processor | M3–M4 | per-vehicle and per-route state, incident detection, idempotent writes |
+| alerter | M5 | LLM-written rider alerts with schema validation, timeout and fallback; eval set |
+| api + web | M6 | live incident feed and route reliability pages |
+| hardening | M7 | integration tests, chaos test, metrics dashboards, container images in CI |
+
+## Delivery guarantees
+
+- **Kafka keys:** positions are keyed by `vehicle_id`, so all reports for one
+  vehicle land in one partition, in order. Per-vehicle state needs that order.
+- **At-least-once, effectively once:** the processor commits Kafka offsets only
+  after its database write succeeds. A crash replays some messages, and replays
+  are harmless because every incident has a deterministic `incident_id`
+  (hash of type, route, direction and time window) and is written with
+  `INSERT ... ON CONFLICT DO UPDATE`.
+- **Poison messages** go to a `.dlq` topic with the error attached, instead of
+  blocking the partition.
+- **Duplicate feed reports:** GTFS-RT feeds repeat a vehicle's last report until
+  it sends a new one. The ingester drops a report if `(vehicle_id, timestamp)`
+  matches the last one it published.
+
+## Failure modes we will test (M7)
+
+| Failure | Expected behaviour | How we prove it |
+|---|---|---|
+| processor killed mid-stream | resumes from last committed offset, no missed or duplicate incidents | chaos test: kill -9 during a replay of recorded feeds, compare incident sets |
+| feed returns 5xx / garbage / times out | ingester logs, counts the error, retries with backoff, keeps running | unit tests with a fake feed server (started in M1) |
+| LLM slow, down, or returns invalid JSON | alert still published from the template within the budget | alerter tests with a fake LLM |
+| Postgres down | processor stops committing offsets, catches up when it returns | integration test with containers |
+
+## Decisions
+
+- **Redpanda over Apache Kafka locally:** same Kafka API and client libraries, one
+  container, starts in seconds. Nothing in the code is Redpanda-specific.
+- **Go for every backend service:** matches the target roles and keeps one
+  toolchain for the pipeline.
+- **Drizzle owns migrations:** the schema is versioned in one place, and the web
+  app gets typed queries. Go services read and write with SQL against that schema.
+- **Record and replay:** the ingester can save raw feed snapshots to disk, so tests
+  and benchmarks run on real recorded data without hitting the live feed.
