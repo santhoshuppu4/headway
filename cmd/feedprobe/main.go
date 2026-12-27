@@ -31,7 +31,7 @@ func main() {
 	vehicles := gtfsrt.SummarizeVehicles(vehicleSnap.Feed, time.Now())
 
 	fmt.Printf("VehiclePositions  %s\n", *vehiclesURL)
-	fmt.Printf("  fetched           %d KB in %v\n", vehicleSnap.Bytes/1024, vehicleSnap.Latency.Round(time.Millisecond))
+	fmt.Printf("  fetched           %d KB in %v\n", len(vehicleSnap.Raw)/1024, vehicleSnap.Latency.Round(time.Millisecond))
 	fmt.Printf("  feed timestamp    %s (%v old)\n", vehicles.FeedTime.Local().Format(time.RFC3339), vehicles.FeedAge.Round(time.Second))
 	fmt.Printf("  vehicles          %d (%d in service, %d with position)\n", vehicles.Vehicles, vehicles.WithTrip, vehicles.WithPosition)
 	fmt.Printf("  routes active     %d\n", vehicles.Routes())
@@ -52,7 +52,7 @@ func main() {
 	}
 	trips := gtfsrt.SummarizeTrips(tripSnap.Feed, time.Now())
 	fmt.Printf("\nTripUpdates       %s\n", *tripsURL)
-	fmt.Printf("  fetched           %d KB in %v\n", tripSnap.Bytes/1024, tripSnap.Latency.Round(time.Millisecond))
+	fmt.Printf("  fetched           %d KB in %v\n", len(tripSnap.Raw)/1024, tripSnap.Latency.Round(time.Millisecond))
 	fmt.Printf("  feed timestamp    %s (%v old)\n", trips.FeedTime.Local().Format(time.RFC3339), trips.FeedAge.Round(time.Second))
 	fmt.Printf("  trips             %d (%d with stop predictions, %d with explicit delay)\n", trips.Trips, trips.WithStop, trips.WithDelay)
 	fmt.Printf("  late > %v       %d trips, worst %v\n", gtfsrt.DelayedAfter, trips.Delayed, trips.MaxDelay.Round(time.Second))

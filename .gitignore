@@ -16,3 +16,6 @@
 # node (web/ comes in M6)
 node_modules/
 .next/
+
+# raw feed snapshots from `make ingest`
+/recordings/

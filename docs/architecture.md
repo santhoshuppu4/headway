@@ -44,7 +44,7 @@ flowchart LR
 | Component | Milestone | Responsibility |
 |---|---|---|
 | feedprobe | M1 | one-shot check that the feeds work and what they contain |
-| ingester | M2 | poll feeds, drop duplicate reports, publish keyed events |
+| ingester | M2 | poll feeds, drop duplicate and stale reports, publish keyed events, record raw snapshots |
 | schema + migrations | M3 | Drizzle (TypeScript) owns the Postgres schema; Go services use plain SQL |
 | processor | M3–M4 | per-vehicle and per-route state, incident detection, idempotent writes |
 | alerter | M5 | LLM-written rider alerts with schema validation, timeout and fallback; eval set |
@@ -64,7 +64,17 @@ flowchart LR
   blocking the partition.
 - **Duplicate feed reports:** GTFS-RT feeds repeat a vehicle's last report until
   it sends a new one. The ingester drops a report if `(vehicle_id, timestamp)`
-  matches the last one it published.
+  matches the last one it published. Trip updates have no reliable per-trip
+  timestamp, so they are compared by a hash of their deterministic encoding.
+- **Stale vehicles:** a vehicle whose report trails the feed header by more than
+  5 minutes has stopped reporting (MBTA keeps such vehicles in the feed for hours)
+  and is not published.
+- **Ingester never loses a poll silently:** dedupe state advances only after Kafka
+  acknowledges the batch, so a failed publish is retried in full on the next poll.
+  The franz-go producer is idempotent, so its own retries do not create duplicates,
+  and a 30 s deadline on each produce keeps a dead broker from hanging the poll
+  loop. (franz-go's own delivery timeout counts from the record timestamp, which
+  is the vehicle's report time, so it would fail any report older than the timeout.)
 
 ## Failure modes we will test (M7)
 

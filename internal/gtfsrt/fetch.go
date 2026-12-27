@@ -37,10 +37,11 @@ func NewClient(timeout time.Duration) *Client {
 	}
 }
 
-// Snapshot is one decoded download of a feed.
+// Snapshot is one decoded download of a feed. Raw keeps the exact bytes so
+// they can be recorded and replayed later.
 type Snapshot struct {
 	Feed    *gtfs.FeedMessage
-	Bytes   int
+	Raw     []byte
 	Latency time.Duration
 }
 
@@ -78,5 +79,5 @@ func (c *Client) Fetch(ctx context.Context, url string) (Snapshot, error) {
 	if feed.GetHeader() == nil {
 		return Snapshot{}, errors.New("gtfsrt: feed has no header")
 	}
-	return Snapshot{Feed: feed, Bytes: len(body), Latency: time.Since(start)}, nil
+	return Snapshot{Feed: feed, Raw: body, Latency: time.Since(start)}, nil
 }

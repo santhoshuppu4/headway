@@ -113,8 +113,8 @@ func TestFetchDecodesFeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if snap.Bytes != len(feedBytes) || len(snap.Feed.GetEntity()) != 4 {
-		t.Fatalf("got bytes=%d entities=%d", snap.Bytes, len(snap.Feed.GetEntity()))
+	if len(snap.Raw) != len(feedBytes) || len(snap.Feed.GetEntity()) != 4 {
+		t.Fatalf("got bytes=%d entities=%d", len(snap.Raw), len(snap.Feed.GetEntity()))
 	}
 }
 
