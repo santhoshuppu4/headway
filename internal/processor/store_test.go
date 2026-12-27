@@ -123,7 +123,7 @@ func TestSilentVehicleStallExpiresAndReopensOnReturn(t *testing.T) {
 	}
 
 	// The feed clock is now minute 17; y1869 last reported at minute 6.
-	expired, err := s.expireSilent(ctx, 10*time.Minute)
+	expired, _, err := s.expireSilent(ctx, 10*time.Minute)
 	if err != nil || expired != 1 {
 		t.Fatalf("expired=%d err=%v", expired, err)
 	}
@@ -145,7 +145,7 @@ func TestSilentVehicleStallExpiresAndReopensOnReturn(t *testing.T) {
 		t.Fatalf("returning still stuck should reopen the same stall: stats=%+v rows=%+v", stats, rows)
 	}
 
-	if again, err := s.expireSilent(ctx, 10*time.Minute); err != nil || again != 0 {
+	if again, _, err := s.expireSilent(ctx, 10*time.Minute); err != nil || again != 0 {
 		t.Fatalf("nothing should expire right after the vehicle reported: %d %v", again, err)
 	}
 }
@@ -214,5 +214,171 @@ func TestScheduleSuppressesStallsNearTripEnds(t *testing.T) {
 	want := []string{"added-trip:false:0", "mid-route:true:4"}
 	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("incidents: got %v, want %v", got, want)
+	}
+}
+
+var serviceDate = time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
+
+func lateTestStore(t *testing.T, db *pgxpool.Pool) *store {
+	return &store{
+		db:              db,
+		rules:           testRules,
+		late:            lateRules{LateAfter: 5 * time.Minute, ClearBelow: 3 * time.Minute},
+		onScheduleBelow: 2 * time.Minute,
+		agency:          boston(t),
+	}
+}
+
+func scheduleStop(t *testing.T, db *pgxpool.Pool, tripID string, sequence int, arrival string) {
+	t.Helper()
+	seconds, err := time.Parse("15:04:05", arrival)
+	if err != nil {
+		t.Fatal(err)
+	}
+	daySeconds := seconds.Hour()*3600 + seconds.Minute()*60 + seconds.Second()
+	if _, err := db.Exec(context.Background(), `
+		INSERT INTO gtfs_stop_times (trip_id, stop_sequence, stop_id, arrival_seconds, departure_seconds)
+		VALUES ($1, $2::int, 's' || $2::int, $3::int, $3::int)`, tripID, sequence, daySeconds); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// predicted builds a prediction for trip late-1 at stop 10 (scheduled 08:00
+// Boston time, 13:00 UTC), published `observedMinute` minutes after 13:00 UTC.
+func predicted(observedMinute int, arrival time.Duration) observedPrediction {
+	scheduled := time.Date(2026, 12, 27, 13, 0, 0, 0, time.UTC)
+	return observedPrediction{
+		tripPrediction: tripPrediction{
+			TripID: "late-1", StartDate: serviceDate, RouteID: "39", StopID: "s10", StopSequence: 10,
+			PredictedAt: scheduled.Add(arrival),
+		},
+		ObservedAt: scheduled.Add(time.Duration(observedMinute) * time.Minute),
+	}
+}
+
+func TestLateTripOpensHoldsClearsAndSurvivesReplay(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	s := lateTestStore(t, db)
+	scheduleStop(t, db, "late-1", 10, "08:00:00")
+
+	stream := []observedPrediction{
+		predicted(0, 6*time.Minute),  // 6 min late: opens
+		predicted(1, 4*time.Minute),  // 4 min: between thresholds, stays open
+		predicted(2, 7*time.Minute),  // 7 min: still the same incident, new max
+		predicted(3, 90*time.Second), // 1.5 min: recovered, clears
+	}
+	stats, err := s.applyBatch(ctx, nil, stream...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.TripsApplied != 4 || stats.LateOpened != 1 || stats.LateCleared != 1 {
+		t.Fatalf("lifecycle: %+v", stats)
+	}
+
+	var resolution string
+	var delay, maxDelay int
+	var startedAt time.Time
+	err = db.QueryRow(ctx, `SELECT resolution, (detail->>'delay_seconds')::int, (detail->>'max_delay_seconds')::int, started_at
+		FROM incidents WHERE kind = 'late'`).Scan(&resolution, &delay, &maxDelay, &startedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolution != "cleared" || delay != 90 || maxDelay != 420 || !startedAt.Equal(stream[0].ObservedAt) {
+		t.Fatalf("got resolution=%s delay=%d max=%d started=%v", resolution, delay, maxDelay, startedAt)
+	}
+
+	stats, err = s.applyBatch(ctx, nil, stream...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.TripsOutdated != 4 || stats.TripsApplied != 0 {
+		t.Fatalf("replay should be a no-op: %+v", stats)
+	}
+}
+
+func TestUnscheduledAndImplausiblePredictionsAreSkipped(t *testing.T) {
+	db := testdb.New(t)
+	s := lateTestStore(t, db)
+	scheduleStop(t, db, "late-1", 10, "08:00:00")
+
+	unknown := predicted(0, time.Minute)
+	unknown.TripID = "not-in-schedule"
+	wrongDay := predicted(1, 26*time.Hour)
+
+	stats, err := s.applyBatch(context.Background(), nil, unknown, wrongDay)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.TripsUnscheduled != 2 || stats.TripsApplied != 0 {
+		t.Fatalf("got %+v", stats)
+	}
+}
+
+func TestStallIsIgnoredWhileTheTripStaysOnSchedule(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	s := lateTestStore(t, db)
+	for sequence := 10; sequence <= 100; sequence += 10 {
+		scheduleStop(t, db, "trip-1", sequence, "08:00:00")
+	}
+	holding := func(vehicleID string) []report {
+		first, later := busAt(0, 0), busAt(6, 0)
+		for _, rep := range []*report{&first, &later} {
+			rep.VehicleID, rep.StopSequence, rep.StartDate = vehicleID, 50, serviceDate
+		}
+		return []report{first, later}
+	}
+	setDelay := func(seconds int) {
+		if _, err := db.Exec(ctx, `
+			INSERT INTO trip_delays (trip_id, start_date, delay_seconds, observed_at) VALUES ('trip-1', $1, $2, $3)
+			ON CONFLICT (trip_id, start_date) DO UPDATE SET delay_seconds = EXCLUDED.delay_seconds, observed_at = EXCLUDED.observed_at`,
+			serviceDate, seconds, start.Add(6*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	setDelay(30)
+	stats, err := s.applyBatch(ctx, holding("timepoint-hold"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Opened != 0 || stats.OnSchedule != 1 {
+		t.Fatalf("a vehicle holding while on schedule is not stalled: %+v", stats)
+	}
+
+	setDelay(400)
+	stats, err = s.applyBatch(ctx, holding("falling-behind"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Opened != 1 {
+		t.Fatalf("a vehicle stuck while its trip falls behind is stalled: %+v", stats)
+	}
+	var recorded int
+	if err := db.QueryRow(ctx, `SELECT (detail->>'delay_seconds')::int FROM incidents WHERE vehicle_id = 'falling-behind'`).Scan(&recorded); err != nil || recorded != 400 {
+		t.Fatalf("stall should record the trip delay: %d %v", recorded, err)
+	}
+}
+
+func TestLateTripExpiresAfterLeavingTheFeed(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	s := lateTestStore(t, db)
+	scheduleStop(t, db, "late-1", 10, "08:00:00")
+	scheduleStop(t, db, "other", 10, "08:20:00")
+
+	stillRunning := predicted(15, 22*time.Minute)
+	stillRunning.TripID = "other"
+	if _, err := s.applyBatch(ctx, nil, predicted(0, 8*time.Minute), stillRunning); err != nil {
+		t.Fatal(err)
+	}
+	stalls, lates, err := s.expireSilent(ctx, 10*time.Minute)
+	if err != nil || stalls != 0 || lates != 1 {
+		t.Fatalf("stalls=%d lates=%d err=%v", stalls, lates, err)
+	}
+	var resolution string
+	if err := db.QueryRow(ctx, `SELECT resolution FROM incidents WHERE trip_id = 'late-1'`).Scan(&resolution); err != nil || resolution != "silent" {
+		t.Fatalf("got %q %v", resolution, err)
 	}
 }

@@ -4,7 +4,7 @@ PSQL := $(COMPOSE) exec postgres psql -U headway -d headway
 TEST_DB_URL := postgres://headway:headway@localhost:5432/headway_test
 
 .PHONY: setup probe test test-integration up down ps migrate schedule ingest process \
-	topics offsets peek metrics incidents tracks stall-report
+	topics offsets peek metrics incidents late tracks stall-report
 
 setup:
 	go mod tidy
@@ -59,8 +59,12 @@ metrics:
 	curl -s localhost:9102/metrics | grep '^headway_'
 
 incidents:
-	$(PSQL) -c "SELECT kind, route_id, vehicle_id, stop_id, started_at, duration_seconds FROM open_incidents ORDER BY started_at"
-	$(PSQL) -c "SELECT count(*) FILTER (WHERE resolved_at IS NULL) AS open, count(*) FILTER (WHERE resolution = 'moved') AS moved, count(*) FILTER (WHERE resolution = 'silent') AS silent, count(*) FILTER (WHERE resolved_at IS NOT NULL AND resolution IS NULL) AS resolved_before_m4a FROM incidents"
+	$(PSQL) -P pager=off -c "SELECT route_id, vehicle_id, stop_id, started_at, duration_seconds, detail->>'delay_seconds' AS trip_delay_s FROM open_incidents WHERE kind = 'stalled' ORDER BY started_at"
+	$(PSQL) -P pager=off -c "SELECT kind, count(*) FILTER (WHERE resolved_at IS NULL) AS open, count(*) FILTER (WHERE resolution = 'moved') AS moved, count(*) FILTER (WHERE resolution = 'cleared') AS cleared, count(*) FILTER (WHERE resolution = 'silent') AS silent FROM incidents GROUP BY kind"
+
+late:
+	$(PSQL) -P pager=off -c "SELECT count(*) AS trips_live, count(*) FILTER (WHERE delay_seconds >= 300) AS late_5min, round(percentile_cont(0.5) WITHIN GROUP (ORDER BY delay_seconds)) AS median_delay_s, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY delay_seconds)) AS p90_delay_s FROM trip_delays WHERE observed_at > (SELECT max(observed_at) FROM trip_delays) - interval '2 minutes'"
+	$(PSQL) -P pager=off -c "SELECT o.route_id, coalesce(r.short_name, r.long_name) AS route, count(*) AS late_trips, round(avg((o.detail->>'delay_seconds')::int) / 60.0, 1) AS avg_late_min, round(max((o.detail->>'max_delay_seconds')::int) / 60.0, 1) AS worst_min FROM open_incidents o LEFT JOIN gtfs_routes r USING (route_id) WHERE o.kind = 'late' GROUP BY o.route_id, r.short_name, r.long_name ORDER BY late_trips DESC LIMIT 15"
 
 tracks:
 	$(PSQL) -c "SELECT count(*) AS vehicles, count(trip_id) AS in_service, max(reported_at) AS latest_report FROM vehicle_tracks"

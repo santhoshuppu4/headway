@@ -8,7 +8,7 @@ import (
 var (
 	recordsTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "headway_processor_records_total",
-		Help: "Vehicle records by outcome (applied, outdated, skipped, dead_lettered).",
+		Help: "Records by outcome: vehicle (applied, outdated, skipped, dead_lettered) and trip (trip_applied, trip_outdated, trip_unscheduled, trip_skipped, trip_undecodable).",
 	}, []string{"outcome"})
 
 	incidentsOpened = promauto.NewCounterVec(prometheus.CounterOpts{
@@ -18,12 +18,12 @@ var (
 
 	incidentsResolved = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "headway_processor_incidents_resolved_total",
-		Help: "Incidents marked resolved, by how they ended (moved, silent).",
+		Help: "Incidents marked resolved, by how they ended (moved, silent, cleared).",
 	}, []string{"kind", "resolution"})
 
 	stallsSuppressed = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "headway_processor_stalls_suppressed_total",
-		Help: "Would-be stall reports not raised as incidents, by reason (layover).",
+		Help: "Would-be stall reports not raised as incidents, by reason (layover, on_schedule).",
 	}, []string{"reason"})
 
 	batchSeconds = promauto.NewHistogram(prometheus.HistogramOpts{

@@ -17,6 +17,7 @@ var errNotAReport = errors.New("entity has no usable vehicle report")
 type report struct {
 	VehicleID    string
 	TripID       string
+	StartDate    time.Time // zero when the feed omits it
 	RouteID      string
 	DirectionID  *int32
 	StopID       string
@@ -56,6 +57,9 @@ func decodeReport(value []byte) (report, error) {
 	if trip != nil && trip.DirectionId != nil {
 		direction := int32(trip.GetDirectionId())
 		parsed.DirectionID = &direction
+	}
+	if startDate, err := time.Parse("20060102", trip.GetStartDate()); err == nil {
+		parsed.StartDate = startDate
 	}
 	return parsed, nil
 }

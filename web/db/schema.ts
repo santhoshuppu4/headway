@@ -166,3 +166,23 @@ export const gtfsCalendarDates = pgTable(
   },
   (t) => [primaryKey({ columns: [t.serviceId, t.serviceDate] })],
 );
+
+// Latest known delay of each running trip, from trip.updates. A trip is
+// identified by trip_id plus its service date, because the same trip_id runs
+// every day.
+export const tripDelays = pgTable(
+  "trip_delays",
+  {
+    tripId: text("trip_id").notNull(),
+    startDate: date("start_date").notNull(),
+    routeId: text("route_id"),
+    directionId: smallint("direction_id"),
+    stopId: text("stop_id"),
+    stopSequence: integer("stop_sequence"),
+    // Predicted minus scheduled time at the trip's next stop; negative is early.
+    delaySeconds: integer("delay_seconds").notNull(),
+    observedAt: timestamp("observed_at", tz).notNull(),
+    updatedAt: timestamp("updated_at", tz).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tripId, t.startDate] }), index("trip_delays_observed").on(t.observedAt)],
+);

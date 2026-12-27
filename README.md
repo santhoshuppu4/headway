@@ -6,7 +6,7 @@ every MBTA vehicle position into Kafka, detects service problems as they happen
 rider alerts with an LLM that falls back to templates when it is slow or wrong,
 and shows it all in a live web console.
 
-**Status:** Milestone 4a of 8 (silent-vehicle expiry, static schedule in Postgres).
+**Status:** Milestone 4b of 8 (lateness against the schedule, schedule-aware stalls).
 See [docs/architecture.md](docs/architecture.md) for the design.
 
 ## Quickstart
@@ -22,7 +22,8 @@ make migrate # apply the Drizzle migrations to Postgres
 make schedule   # download MBTA's static GTFS and load it
 make ingest  # stream both feeds into Kafka every 10 s, record raw snapshots
 make process # in another terminal: consume vehicle.positions, detect stalls
-make incidents  # open incidents and totals
+make incidents  # open stalls, totals by kind
+make late       # live delay distribution and the routes with the most late trips
 make tracks     # vehicles tracked so far
 make offsets # in another terminal: per-partition record counts
 make peek    # first 5 vehicle records: partition/offset, key, size

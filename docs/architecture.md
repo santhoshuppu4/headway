@@ -118,6 +118,36 @@ day, because GTFS writes a trip that runs past midnight as `25:10:00`. On a
 synthetic feed of MBTA's size (2 million stop times) a load takes under 10
 seconds.
 
+## Lateness (M4b)
+
+The processor also consumes `trip.updates`. For each trip it takes the next
+stop with a predicted time and compares it with that stop's scheduled time:
+
+- **Service-day arithmetic:** GTFS times are seconds after the start of the
+  service day, defined as noon minus 12 hours in the agency's timezone, not
+  midnight. On the day clocks change, counting from midnight puts every trip an
+  hour off. A trip running past midnight is written `25:10:00` and belongs to the
+  previous service date, which comes from the trip's `start_date`.
+- **Late incidents with hysteresis:** a trip opens a `late` incident at 5 minutes
+  late and closes it (`resolution = 'cleared'`) only once it is under 3 minutes,
+  so a trip hovering near one threshold does not flap open and closed. The
+  incident id is `late:<trip>:<service date>`; a trip that recovers and falls
+  behind again reopens the same incident. Trips that leave the feed close as
+  `silent`.
+- **Skipped on purpose:** canceled, added and unscheduled trips (no schedule to
+  compare with), predictions for stops missing from the loaded schedule, and
+  delays over 3 hours, which mean the trip was matched to the wrong service date.
+
+### Stalls must also fall behind schedule
+
+After the layover rule, 6 of the next 10 stall alerts were Silver Line SL3 buses
+waiting 6 to 10 minutes at Airport. The schedule shows 0 seconds of planned wait
+there, so the hold cannot be read from `gtfs_stop_times`. Instead a would-be
+stall is ignored when its trip's delay, published within the last two minutes,
+is under 2 minutes: a vehicle holding while on schedule is not a problem. When no
+recent delay is known the alert stands. Each stall records the trip delay in
+`detail.delay_seconds`.
+
 ### Why replays are safe
 
 The processor commits Kafka offsets only after the Postgres transaction for the
