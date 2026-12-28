@@ -6,7 +6,7 @@ every MBTA vehicle position into Kafka, detects service problems as they happen
 rider alerts with an LLM that falls back to templates when it is slow or wrong,
 and shows it all in a live web console.
 
-**Status:** Milestone 5 of 8 (rider alerts written by an LLM with a checked template fallback, published through an outbox).
+**Status:** Milestone 6 of 8 (live console: vehicle map, rider alerts streamed as they are published, open incidents).
 See [docs/architecture.md](docs/architecture.md) for the design.
 
 ## Quickstart
@@ -28,6 +28,8 @@ make evaluate SINCE='2026-12-27 23:30'  # replay recordings, score every stall a
 make alert      # run the alert writer (LLM if ANTHROPIC_API_KEY is set)
 make alerts     # latest alert per route, and who wrote them
 make peek-alerts  # the rider.alerts topic
+make api        # JSON + live event stream for the console on :8080
+make console    # the console on http://localhost:3000
 make tracks     # vehicles tracked so far
 make offsets # in another terminal: per-partition record counts
 make peek    # first 5 vehicle records: partition/offset, key, size

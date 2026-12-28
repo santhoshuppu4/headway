@@ -4,7 +4,7 @@ PSQL := $(COMPOSE) exec postgres psql -U headway -d headway
 TEST_DB_URL := postgres://headway:headway@localhost:5432/headway_test
 
 .PHONY: setup probe test test-integration up down ps migrate schedule ingest process \
-	topics offsets peek metrics incidents late tracks stall-report evaluate alert alerts peek-alerts
+	topics offsets peek metrics incidents late tracks stall-report evaluate alert alerts peek-alerts api console
 
 setup:
 	go mod tidy
@@ -47,6 +47,13 @@ process:
 # Uses the LLM when ANTHROPIC_API_KEY is set in this shell, templates otherwise.
 alert:
 	go run ./cmd/alerter
+
+api:
+	go run ./cmd/api
+
+# Opens on http://localhost:3000 and talks to the API on :8080.
+console:
+	cd console && npm ci --silent && npx next dev -p 3000
 
 topics:
 	$(RPK) topic list

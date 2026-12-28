@@ -313,7 +313,7 @@ func loadRouteFacts(ctx context.Context, db *pgxpool.Pool, minDelay time.Duratio
 	var routeType, lateTrips, leavingLate, typicalSeconds, worstSeconds int
 	_, err = pgx.ForEachRow(rows, []any{&routeID, &shortName, &longName, &routeType, &lateTrips, &leavingLate, &typicalSeconds, &worstSeconds}, func() error {
 		facts[routeID] = routeFacts{
-			Route:               routeName(routeID, shortName, longName, routeType),
+			Route:               RouteName(routeID, shortName, longName, routeType),
 			RouteKind:           routeKind(routeType),
 			LateTrips:           lateTrips,
 			TripsLeavingLate:    leavingLate,

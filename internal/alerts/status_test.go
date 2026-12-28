@@ -63,11 +63,11 @@ func TestShouldPublish(t *testing.T) {
 
 func TestRouteNameAndTemplate(t *testing.T) {
 	names := map[string]string{
-		routeName("39", "39", "Forest Hills - Back Bay", 3): "Route 39",
-		routeName("741", "SL1", "", 3):                      "SL1",
-		routeName("Red", "", "Red Line", 1):                 "Red Line",
-		routeName("Green-B", "B", "Green Line B", 0):        "Green Line B",
-		routeName("x", "", "", -1):                          "x",
+		RouteName("39", "39", "Forest Hills - Back Bay", 3): "Route 39",
+		RouteName("741", "SL1", "", 3):                      "SL1",
+		RouteName("Red", "", "Red Line", 1):                 "Red Line",
+		RouteName("Green-B", "B", "Green Line B", 0):        "Green Line B",
+		RouteName("x", "", "", -1):                          "x",
 	}
 	for got, want := range names {
 		if got != want {

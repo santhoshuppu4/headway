@@ -277,3 +277,30 @@ marked sends the version again, so consumers drop duplicates by `alert_id`.
 second copy waits until the first stops. If the database connection that holds
 the lock drops, the lock goes with it, which is acceptable on one machine and
 would need a lease with a heartbeat across several.
+
+## Console (M6)
+
+`cmd/api` serves the console from Postgres, and `console/` (Next.js) shows it:
+a map of every vehicle on a trip, colored by status, the active rider alerts,
+and the open incidents. Clicking an incident flies the map to it.
+
+**What is live and what is polled.** New rider alerts reach the browser as
+server-sent events within a second of being published: the API tails
+`rider.alerts` from its end and fans each message out to every open console,
+and the console then refreshes its alert list. The header counts are pushed
+the same way every 10 seconds. Vehicle positions and incidents are fetched
+every 10 seconds, about as often as MBTA's feed changes, which keeps the API
+stateless and the browser code small.
+
+**Slow browsers are dropped, not waited on.** Each console has a 32-event
+buffer. One that falls behind is disconnected so it cannot hold up the others;
+EventSource reconnects by itself and starts again from fresh REST data.
+
+**"In service" is relative to the feed.** Vehicles count as in service if they
+reported within 2 minutes of the newest report, not of the wall clock, so a
+stalled feed shows its last state and its age (in red past 2 minutes) instead
+of an empty map.
+
+**Shutdown.** Event streams never end on their own, so every request shares
+the server's context: Ctrl+C closes open streams and `Shutdown` returns at once
+instead of waiting out its timeout.

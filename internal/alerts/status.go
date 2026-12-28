@@ -101,10 +101,10 @@ func (r Rules) shouldPublish(last *lastAlert, f routeFacts, now time.Time) bool 
 	}
 }
 
-// routeName is what riders call a route: MBTA buses are "Route 39", subway
+// RouteName is what riders call a route: MBTA buses are "Route 39", subway
 // and light rail go by their long name ("Red Line", "Green Line B", whose
 // short name is just "B"), and the Silver Line by its short name ("SL1").
-func routeName(routeID, shortName, longName string, routeType int) string {
+func RouteName(routeID, shortName, longName string, routeType int) string {
 	switch {
 	case longName != "" && (routeType == 0 || routeType == 1):
 		return longName
