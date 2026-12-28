@@ -33,6 +33,7 @@ type store struct {
 	// holding to schedule, not a stall.
 	onScheduleBelow time.Duration
 	agency          *time.Location
+	terminals       terminalStops
 }
 
 // observedPrediction is a trip prediction plus when the agency published it.
@@ -151,8 +152,28 @@ func (s *store) applyReport(ctx context.Context, tx pgx.Tx, rep report, stats *b
 		return fmt.Errorf("locate stop in trip: %w", err)
 	}
 	position.Known = stopTimes > 0
+	if !position.Known {
+		if s.terminals == nil {
+			s.terminals = terminalStops{}
+		}
+		position.AtTerminal, err = s.terminals.contains(ctx, tx, rep.RouteID, rep.StopID)
+		if err != nil {
+			return err
+		}
+	}
 	if s.rules.inLayoverZone(rep, position) {
 		stats.Layover++
+		// A stall opened before the layover rule existed, or under an older
+		// schedule, would otherwise stay open for as long as the vehicle sits
+		// at the terminal.
+		closed, err := tx.Exec(ctx, `
+			UPDATE incidents SET resolved_at = $2, resolution = 'cleared', updated_at = now()
+			WHERE vehicle_id = $1 AND kind = 'stalled' AND resolved_at IS NULL`,
+			rep.VehicleID, rep.ReportedAt)
+		if err != nil {
+			return fmt.Errorf("close stall in layover zone: %w", err)
+		}
+		stats.Resolved += int(closed.RowsAffected())
 		return nil
 	}
 

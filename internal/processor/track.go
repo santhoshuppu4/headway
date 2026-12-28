@@ -86,11 +86,14 @@ type rules struct {
 }
 
 // tripPosition is where a vehicle's current stop sits within its scheduled
-// trip. Known is false when the trip is not in the loaded schedule.
+// trip. Known is false when the trip is not in the loaded schedule; then
+// AtTerminal says whether the stop is where the route's scheduled trips start
+// or end.
 type tripPosition struct {
 	Known       bool
 	StopsBefore int
 	StopsAfter  int
+	AtTerminal  bool
 }
 
 type verdict struct {
@@ -128,11 +131,11 @@ func (r rules) apply(prev *track, rep report) verdict {
 // inLayoverZone reports whether a would-be stall is really a vehicle waiting
 // near either end of its trip. Stop sequence numbers cannot answer that on
 // their own: MBTA numbers stops 10, 20, 30..., so a Green Line trip can start
-// at sequence 310. Without the schedule, only sequence 0 or 1 is assumed to be
-// a trip start.
+// at sequence 310. Without the trip's schedule, the vehicle counts as laying
+// over at a terminal of its route, or at sequence 0 or 1.
 func (r rules) inLayoverZone(rep report, pos tripPosition) bool {
 	if !pos.Known {
-		return rep.StopSequence <= 1
+		return pos.AtTerminal || rep.StopSequence <= 1
 	}
 	return pos.StopsBefore < r.LayoverStops || pos.StopsAfter < r.LayoverStops
 }

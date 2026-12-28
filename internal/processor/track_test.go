@@ -76,6 +76,7 @@ func TestLayoverZone(t *testing.T) {
 		{"last stop", 710, tripPosition{Known: true, StopsBefore: 34, StopsAfter: 0}, true},
 		{"unknown trip, sequence 1", 1, tripPosition{}, true},
 		{"unknown trip, mid sequence", 7, tripPosition{}, false},
+		{"unknown trip at a terminal of its route", 310, tripPosition{AtTerminal: true}, true},
 	}
 	for _, tc := range cases {
 		rep := busAt(0, 0)

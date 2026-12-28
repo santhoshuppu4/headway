@@ -4,7 +4,7 @@ PSQL := $(COMPOSE) exec postgres psql -U headway -d headway
 TEST_DB_URL := postgres://headway:headway@localhost:5432/headway_test
 
 .PHONY: setup probe test test-integration up down ps migrate schedule ingest process \
-	topics offsets peek metrics incidents late tracks stall-report evaluate
+	topics offsets peek metrics incidents late tracks stall-report evaluate alert alerts peek-alerts
 
 setup:
 	go mod tidy
@@ -44,6 +44,10 @@ ingest:
 process:
 	go run ./cmd/processor
 
+# Uses the LLM when ANTHROPIC_API_KEY is set in this shell, templates otherwise.
+alert:
+	go run ./cmd/alerter
+
 topics:
 	$(RPK) topic list
 
@@ -57,6 +61,14 @@ peek:
 metrics:
 	curl -s localhost:9101/metrics | grep '^headway_'
 	curl -s localhost:9102/metrics | grep '^headway_'
+	-curl -s localhost:9103/metrics | grep '^headway_'
+
+alerts:
+	$(PSQL) -P pager=off -c "SELECT DISTINCT ON (route_id) route_id, version, level, source, fallback_reason, write_ms, headline, body FROM rider_alerts ORDER BY route_id, version DESC"
+	$(PSQL) -P pager=off -c "SELECT source, coalesce(fallback_reason, '-') AS reason, count(*), round(avg(write_ms)) AS avg_ms, max(write_ms) AS max_ms, count(*) FILTER (WHERE published_at IS NULL) AS unpublished FROM rider_alerts GROUP BY 1, 2 ORDER BY 3 DESC"
+
+peek-alerts:
+	$(RPK) topic consume rider.alerts --num 5 -o start -f '%k  %v\n'
 
 incidents:
 	$(PSQL) -P pager=off -c "SELECT route_id, vehicle_id, stop_id, started_at, duration_seconds, detail->>'delay_seconds' AS trip_delay_s FROM open_incidents WHERE kind = 'stalled' ORDER BY started_at"

@@ -138,6 +138,19 @@ stop with a predicted time and compares it with that stop's scheduled time:
   compare with), predictions for stops missing from the loaded schedule, and
   delays over 3 hours, which mean the trip was matched to the wrong service date.
 
+Trips missing from the schedule, such as the `ADDED-...` trips MBTA assigns to
+Green Line trains outside the timetable, have no stop count to measure. For
+those, a vehicle is laying over when its stop belongs to a station where the
+route's scheduled trips start or end. Stations are compared rather than
+platforms, because a terminal like Boston College has separate arrival and
+departure platforms. This was found live: a Green Line B train on an added
+trip sat at Boston College for over 4 hours and stayed a stall alert.
+
+A vehicle whose stall is already open and that is now in the layover zone has
+its stall closed (`resolution = 'cleared'`). Without this, a stall opened
+before the rule existed stayed open for hours while the train sat at its
+terminal: live, a Green Line B train at Boston College reached 164 minutes.
+
 ### Stalls must also fall behind schedule
 
 After the layover rule, 6 of the next 10 stall alerts were Silver Line SL3 buses
@@ -208,3 +221,59 @@ poll or commit, so no record is skipped. A record that cannot be decoded goes to
   app gets typed queries. Go services read and write with SQL against that schema.
 - **Record and replay:** the ingester can save raw feed snapshots to disk, so tests
   and benchmarks run on real recorded data without hitting the live feed.
+
+## Rider alerts (M5)
+
+`cmd/alerter` turns open incidents into one alert per route, the way an agency
+publishes them ("SL1: delays of about 20 minutes"), rather than one message
+per late bus.
+
+**Level-triggered, not event-driven.** Every 15 seconds the alerter computes
+what each route's alert should say from the open incidents, compares it with
+the last version it wrote, and writes a new version only when something
+riders would act on changed: the level (clear, minor, major), the typical delay
+in 5-minute steps, or the number of stopped vehicles. A missed pass or a
+restart loses nothing, because the next pass reads the same state. Changes
+within a level wait at least 5 minutes, so an alert does not reword itself
+every poll; a worsening level goes out at once. "Back to normal" goes out only
+after the route has stayed below the threshold for 5 minutes: on the first
+live run, a route hovering at the threshold reached version 15 in about an
+hour, one alert every few minutes.
+
+**When a route gets an alert.** Two or more trips that are at least 5 minutes
+late right now with a vehicle on them, or any stopped vehicle. A late incident
+stays open until its trip is under 3 minutes late, so recovering trips are left
+out of the count rather than producing "delays of about 3 minutes". A single late bus is
+normal service. Trips predicted to leave late are mentioned in the text but do
+not raise an alert on their own. Major means a typical delay of 15 minutes or
+two stopped vehicles.
+
+**The LLM writes the words, never the facts.** The model (Claude Haiku by
+default) gets a small JSON object with the route's facts and nothing else, and
+returns a headline and body. Before the text is used it must:
+
+- start with the route name exactly as given;
+- fit 70 characters for the headline and 240 for the body;
+- contain no number, in digits or words, that is not in the facts (the main
+  guard against invented delays);
+- state no cause (traffic, weather, police...), since the facts never include one.
+
+Otherwise, or when the call takes over 4 seconds, fails, or the LLM is turned
+off, the alert is written from a template. Every row records which one wrote it
+and why (`source`, `fallback_reason`) along with the facts, so any alert can be
+checked later. Three API failures in a row pause the LLM for 2 minutes, so an
+outage costs one timeout per pause instead of one per alert. Rejected text does
+not count toward the pause: it means the model wrote something wrong, not that
+the API is down.
+
+**Outbox to Kafka.** `rider_alerts` is both the record of every version and
+the outbox. A version is written to Postgres first and published to
+`rider.alerts` (keyed by route, so a route's versions stay in order) on the
+same pass or a later one, then marked published. A Kafka outage delays alerts
+instead of losing them. A crash after Kafka acknowledges but before the row is
+marked sends the version again, so consumers drop duplicates by `alert_id`.
+
+**One writer.** The alerter holds a Postgres advisory lock for its lifetime; a
+second copy waits until the first stops. If the database connection that holds
+the lock drops, the lock goes with it, which is acceptable on one machine and
+would need a lease with a heartbeat across several.

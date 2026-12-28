@@ -129,6 +129,7 @@ type Evaluation struct {
 // service when the recordings were made.
 func Evaluate(ctx context.Context, db *pgxpool.Pool, recordings string, cfg EvalConfig) (Evaluation, error) {
 	schedule := &scheduleCache{db: db, trips: map[string]*tripStops{}}
+	terminals := terminalStops{}
 	var eval Evaluation
 
 	tripFiles, err := snapshotFiles(filepath.Join(recordings, "trips"), cfg.Since, cfg.Until)
@@ -239,6 +240,12 @@ func Evaluate(ctx context.Context, db *pgxpool.Pool, recordings string, cfg Eval
 				return eval, err
 			}
 			position := stops.position(rep.StopSequence)
+			if !position.Known {
+				position.AtTerminal, err = terminals.contains(ctx, db, rep.RouteID, rep.StopID)
+				if err != nil {
+					return eval, err
+				}
+			}
 			if position.Known && vehicle.episode.StopsBefore == nil {
 				vehicle.episode.StopsBefore, vehicle.episode.StopsAfter = &position.StopsBefore, &position.StopsAfter
 			}

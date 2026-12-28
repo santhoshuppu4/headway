@@ -418,3 +418,78 @@ func TestLateTripRecordsWhetherAVehicleIsDrivingIt(t *testing.T) {
 		t.Fatal("bus-9 is now driving the trip")
 	}
 }
+
+func TestStallAtATerminalIsClosed(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	s := &store{db: db, rules: testRules}
+	for sequence := 10; sequence <= 100; sequence += 10 {
+		scheduleStop(t, db, "trip-1", sequence, "08:00:00")
+	}
+	if _, err := db.Exec(ctx, `
+		INSERT INTO incidents (incident_id, kind, route_id, vehicle_id, trip_id, started_at, last_seen_at)
+		VALUES ('stalled:old', 'stalled', 'Green-B', 'parked', 'trip-1', $1, $1)`, start); err != nil {
+		t.Fatal(err)
+	}
+
+	first, later := busAt(0, 0), busAt(6, 0)
+	for _, rep := range []*report{&first, &later} {
+		rep.VehicleID, rep.StopSequence, rep.TripID = "parked", 100, "trip-1"
+	}
+	stats, err := s.applyBatch(ctx, []report{first, later})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var resolution string
+	if err := db.QueryRow(ctx, `SELECT resolution FROM incidents WHERE incident_id = 'stalled:old'`).Scan(&resolution); err != nil {
+		t.Fatal(err)
+	}
+	if resolution != "cleared" || stats.Resolved != 1 || stats.Opened != 0 {
+		t.Fatalf("resolution=%q stats=%+v", resolution, stats)
+	}
+}
+
+func TestAddedTripAtATerminalStationIsLayingOver(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	s := &store{db: db, rules: testRules}
+
+	// Boston College has an arrival and a departure platform under one
+	// station; scheduled Green-B trips start at the departure platform.
+	for _, stmt := range []string{
+		`INSERT INTO gtfs_stops (stop_id, name, parent_station) VALUES
+			('place-lake', 'Boston College', NULL),
+			('70106', 'Boston College', 'place-lake'),
+			('70107', 'Boston College', 'place-lake'),
+			('70110', 'South Street', NULL)`,
+		`INSERT INTO gtfs_trips (trip_id, route_id, service_id) VALUES ('b-1', 'Green-B', 'weekday')`,
+		`INSERT INTO gtfs_stop_times (trip_id, stop_sequence, stop_id) VALUES
+			('b-1', 310, '70106'), ('b-1', 320, '70110'), ('b-1', 330, 'kenmore')`,
+		`INSERT INTO incidents (incident_id, kind, route_id, vehicle_id, trip_id, started_at, last_seen_at)
+			VALUES ('stalled:G-10070:old', 'stalled', 'Green-B', 'G-10070', 'ADDED-1', now(), now())`,
+	} {
+		if _, err := db.Exec(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	stuck := func(vehicleID, stopID string) []report {
+		first, later := busAt(0, 0), busAt(6, 0)
+		for _, rep := range []*report{&first, &later} {
+			rep.VehicleID, rep.TripID, rep.RouteID, rep.StopID, rep.StopSequence = vehicleID, "ADDED-1", "Green-B", stopID, 310
+		}
+		return []report{first, later}
+	}
+	batch := append(stuck("G-10070", "70107"), stuck("G-20000", "70110")...)
+	stats, err := s.applyBatch(ctx, batch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.Layover != 1 || stats.Opened != 1 || stats.Resolved != 1 {
+		t.Fatalf("the train at Boston College is laying over and its old stall closes; the one at South Street is stalled: %+v", stats)
+	}
+	var stalledVehicle string
+	if err := db.QueryRow(ctx, `SELECT vehicle_id FROM incidents WHERE kind = 'stalled' AND resolved_at IS NULL`).Scan(&stalledVehicle); err != nil || stalledVehicle != "G-20000" {
+		t.Fatalf("open stall: %q %v", stalledVehicle, err)
+	}
+}

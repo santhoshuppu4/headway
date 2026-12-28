@@ -1,5 +1,6 @@
 import { isNull, sql } from "drizzle-orm";
 import {
+  bigserial,
   boolean,
   date,
   doublePrecision,
@@ -13,6 +14,7 @@ import {
   smallint,
   text,
   timestamp,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 
 const tz = { withTimezone: true } as const;
@@ -24,6 +26,11 @@ export const incidentKind = pgEnum("incident_kind", ["stalled", "late", "bunchin
 // moved: the vehicle left the spot. silent: it stopped reporting, so we can no
 // longer tell. cleared: the condition ended (used by lateness and bunching).
 export const incidentResolution = pgEnum("incident_resolution", ["moved", "silent", "cleared"]);
+
+export const alertLevel = pgEnum("alert_level", ["clear", "minor", "major"]);
+// llm: written by the model and passed validation. template: the model was
+// off, slow, failing, or wrote something that failed validation.
+export const alertSource = pgEnum("alert_source", ["llm", "template"]);
 
 // One row per vehicle, owned by the processor. The anchor is where the vehicle
 // was when it last moved; measuring distance from the anchor instead of the
@@ -185,4 +192,34 @@ export const tripDelays = pgTable(
     updatedAt: timestamp("updated_at", tz).notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.tripId, t.startDate] }), index("trip_delays_observed").on(t.observedAt)],
+);
+
+// Rider-facing alerts, one row per version of a route's alert. The alerter
+// owns this table, and it is also the outbox for Kafka: a row is written
+// first and published to rider.alerts afterwards, so a Kafka outage delays
+// alerts instead of losing them.
+export const riderAlerts = pgTable(
+  "rider_alerts",
+  {
+    alertId: bigserial("alert_id", { mode: "number" }).primaryKey(),
+    routeId: text("route_id").notNull(),
+    version: integer("version").notNull(),
+    level: alertLevel("level").notNull(),
+    // What the alert says in numbers (level, delay bucket, stalls); a new
+    // version is written only when this changes.
+    signature: text("signature").notNull(),
+    headline: text("headline").notNull(),
+    body: text("body").notNull(),
+    // The facts the text was written from, kept so any alert can be checked.
+    facts: jsonb("facts").notNull(),
+    source: alertSource("source").notNull(),
+    fallbackReason: text("fallback_reason"),
+    writeMs: integer("write_ms").notNull(),
+    createdAt: timestamp("created_at", tz).notNull().defaultNow(),
+    publishedAt: timestamp("published_at", tz),
+  },
+  (t) => [
+    uniqueIndex("rider_alerts_route_version").on(t.routeId, t.version),
+    index("rider_alerts_unpublished").on(t.alertId).where(sql`${t.publishedAt} is null`),
+  ],
 );

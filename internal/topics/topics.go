@@ -15,6 +15,7 @@ const (
 	VehiclePositions    = "vehicle.positions"
 	VehiclePositionsDLQ = "vehicle.positions.dlq"
 	TripUpdates         = "trip.updates"
+	RiderAlerts         = "rider.alerts"
 )
 
 // Ensure creates any of the topics that do not exist yet. Replication factor 1
