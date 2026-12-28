@@ -37,4 +37,14 @@ var (
 		Help:    "From the agency publishing a feed snapshot to its reports being durable in Postgres.",
 		Buckets: prometheus.ExponentialBuckets(0.25, 2, 10),
 	})
+
+	consumerLag = promauto.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "headway_processor_consumer_lag",
+		Help: "Records in Kafka not yet consumed, per topic, from the latest fetch.",
+	}, []string{"topic"})
+
+	lastCommit = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "headway_processor_last_commit_timestamp_seconds",
+		Help: "When offsets were last committed after a durable batch. A processor that stops advancing this is stuck.",
+	})
 )

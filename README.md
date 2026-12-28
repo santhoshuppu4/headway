@@ -6,7 +6,7 @@ every MBTA vehicle position into Kafka, detects service problems as they happen
 rider alerts with an LLM that falls back to templates when it is slow or wrong,
 and shows it all in a live web console.
 
-**Status:** Milestone 6 of 8 (live console: vehicle map, rider alerts streamed as they are published, open incidents).
+**Status:** Milestone 7 of 8 (container images, Prometheus and Grafana, alert rules, chaos test).
 See [docs/architecture.md](docs/architecture.md) for the design.
 
 ## Quickstart
@@ -30,6 +30,9 @@ make alerts     # latest alert per route, and who wrote them
 make peek-alerts  # the rider.alerts topic
 make api        # JSON + live event stream for the console on :8080
 make console    # the console on http://localhost:3000
+make observe    # Prometheus (:9090) and Grafana (:3001) for services run with go run
+make stack      # everything in containers, with Prometheus and Grafana
+make chaos      # break the stack on purpose; results in docs/chaos-results.md
 make tracks     # vehicles tracked so far
 make offsets # in another terminal: per-partition record counts
 make peek    # first 5 vehicle records: partition/offset, key, size

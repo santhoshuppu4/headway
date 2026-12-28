@@ -304,3 +304,38 @@ of an empty map.
 **Shutdown.** Event streams never end on their own, so every request shares
 the server's context: Ctrl+C closes open streams and `Shutdown` returns at once
 instead of waiting out its timeout.
+
+## Running it and watching it (M7)
+
+**Images.** `deploy/Dockerfile` builds every Go service into one image:
+static binaries on distroless, no shell, running as a non-root user. The
+console has its own image built from Next.js's standalone output. CI builds
+both on every push and publishes them to GitHub Container Registry from `main`.
+
+**Three ways to run.** `make up` starts only Redpanda and Postgres, for running
+services with `go run` while developing. `make observe` adds Prometheus and
+Grafana scraping those processes on the host. `make stack` runs everything in
+containers, with restart policies, on the same ports.
+
+**What is measured.** Each service serves Prometheus metrics. The Grafana
+dashboard (`deploy/grafana/dashboards/headway.json`, at http://localhost:3001)
+shows feed age, consumer lag, latency from MBTA publishing a snapshot to it
+being durable in Postgres, Kafka produce time, incidents opened and resolved,
+why would-be stalls were suppressed, alerts by who wrote them, LLM response
+time and why alerts fell back to the template. The processor reports its own
+consumer lag from the high watermarks Kafka returns with each fetch, and the
+time of its last committed batch, so a stuck processor is visible even when
+nothing errors.
+
+**What pages.** `deploy/prometheus/rules.yml` has nine rules: a stale feed,
+failing polls, a processor behind or stuck, a slow pipeline, alerts stuck in
+the outbox, a stuck alerter, the LLM falling back for most alerts, and a
+service not answering.
+
+**Chaos test.** `scripts/chaos.sh` breaks the containerized stack one piece at
+a time (SIGKILL the processor, freeze Postgres, stop Kafka, SIGKILL the
+alerter), measures how long the processor takes to return to its normal lag,
+and checks the promises above: no new dead letters, no processor crash while
+Postgres is frozen, every service still running after Kafka returns, no
+duplicate alert versions, and an empty outbox afterwards. Results go to
+`docs/chaos-results.md`.

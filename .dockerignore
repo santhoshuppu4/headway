@@ -1,0 +1,6 @@
+.git
+recordings
+web/node_modules
+console/node_modules
+console/.next
+**/*.pb

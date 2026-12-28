@@ -85,6 +85,9 @@ func (a *Alerter) pass(ctx context.Context) {
 		a.log.Warn("reconcile", "err", err)
 	}
 	passSeconds.Observe(time.Since(started).Seconds())
+	if err == nil {
+		lastPass.SetToCurrentTime()
+	}
 
 	published, err := a.publishPending(ctx)
 	if err != nil && ctx.Err() == nil {

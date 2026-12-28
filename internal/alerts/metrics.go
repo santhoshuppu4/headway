@@ -33,6 +33,11 @@ var (
 		Help: "Alert versions published to Kafka.",
 	})
 
+	lastPass = promauto.NewGauge(prometheus.GaugeOpts{
+		Name: "headway_alerter_last_pass_timestamp_seconds",
+		Help: "When the alerter last finished comparing routes with their alerts.",
+	})
+
 	unpublished = promauto.NewGauge(prometheus.GaugeOpts{
 		Name: "headway_alerter_unpublished",
 		Help: "Alert versions written but not yet acknowledged by Kafka after the last pass.",

@@ -34,6 +34,15 @@ type Processor struct {
 	dlqTopic    string
 	silentAfter time.Duration
 	log         *slog.Logger
+
+	// Records not yet consumed, per partition, as of the last fetch that
+	// returned records from it.
+	lag map[topicPartition]int64
+}
+
+type topicPartition struct {
+	topic     string
+	partition int32
 }
 
 // New expects kafka to be a consumer-group client created with
@@ -41,6 +50,7 @@ type Processor struct {
 // here, only after the batch is durable in Postgres.
 func New(cfg Config, kafka *kgo.Client, db *pgxpool.Pool, log *slog.Logger) *Processor {
 	return &Processor{
+		lag:   map[topicPartition]int64{},
 		kafka: kafka,
 		store: &store{
 			db: db,
@@ -71,6 +81,7 @@ func (p *Processor) Run(ctx context.Context) {
 		fetches.EachError(func(topic string, partition int32, err error) {
 			p.log.Warn("fetch error", "topic", topic, "partition", partition, "err", err)
 		})
+		p.recordLag(fetches)
 
 		var reports []report
 		var predictions []observedPrediction
@@ -139,8 +150,27 @@ func (p *Processor) Run(ctx context.Context) {
 			// The batch is already durable; a failed commit only means these
 			// records are replayed later, which the store treats as outdated.
 			p.log.Warn("offset commit failed", "err", err)
+		} else if err == nil {
+			lastCommit.SetToCurrentTime()
 		}
 		p.kafka.AllowRebalance()
+	}
+}
+
+// recordLag updates the consumer lag gauge from the high watermarks a fetch
+// reports. A partition missing from this fetch keeps its last value.
+func (p *Processor) recordLag(fetches kgo.Fetches) {
+	fetches.EachPartition(func(part kgo.FetchTopicPartition) {
+		if n := len(part.Records); n > 0 {
+			p.lag[topicPartition{part.Topic, part.Partition}] = part.HighWatermark - (part.Records[n-1].Offset + 1)
+		}
+	})
+	byTopic := map[string]int64{}
+	for tp, lag := range p.lag {
+		byTopic[tp.topic] += lag
+	}
+	for topic, lag := range byTopic {
+		consumerLag.WithLabelValues(topic).Set(float64(lag))
 	}
 }
 

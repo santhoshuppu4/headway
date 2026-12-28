@@ -4,7 +4,7 @@ PSQL := $(COMPOSE) exec postgres psql -U headway -d headway
 TEST_DB_URL := postgres://headway:headway@localhost:5432/headway_test
 
 .PHONY: setup probe test test-integration up down ps migrate schedule ingest process \
-	topics offsets peek metrics incidents late tracks stall-report evaluate alert alerts peek-alerts api console
+	topics offsets peek metrics incidents late tracks stall-report evaluate alert alerts peek-alerts api console observe stack stack-down images chaos
 
 setup:
 	go mod tidy
@@ -50,6 +50,25 @@ alert:
 
 api:
 	go run ./cmd/api
+
+# Prometheus and Grafana for services run with go run. Grafana: http://localhost:3001
+observe:
+	PROMETHEUS_TARGETS=host $(COMPOSE) --profile observability up -d prometheus grafana
+
+# Everything in containers, built from this checkout. Stop any services
+# started with go run first: they use the same ports and consumer group.
+stack:
+	HOST_UID=$$(id -u) HOST_GID=$$(id -g) PROMETHEUS_TARGETS=stack $(COMPOSE) --profile apps --profile observability up -d --build --wait
+
+stack-down:
+	$(COMPOSE) --profile apps --profile observability down
+
+images:
+	$(COMPOSE) --profile apps build
+
+# Breaks the stack one piece at a time and writes docs/chaos-results.md.
+chaos:
+	./scripts/chaos.sh
 
 # Opens on http://localhost:3000 and talks to the API on :8080.
 console:
