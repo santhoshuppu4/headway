@@ -4,7 +4,7 @@ PSQL := $(COMPOSE) exec postgres psql -U headway -d headway
 TEST_DB_URL := postgres://headway:headway@localhost:5432/headway_test
 
 .PHONY: setup probe test test-integration up down ps migrate schedule ingest process \
-	topics offsets peek metrics incidents late tracks stall-report
+	topics offsets peek metrics incidents late tracks stall-report evaluate
 
 setup:
 	go mod tidy
@@ -64,10 +64,15 @@ incidents:
 
 late:
 	$(PSQL) -P pager=off -c "SELECT count(*) AS trips_live, count(*) FILTER (WHERE delay_seconds >= 300) AS late_5min, round(percentile_cont(0.5) WITHIN GROUP (ORDER BY delay_seconds)) AS median_delay_s, round(percentile_cont(0.9) WITHIN GROUP (ORDER BY delay_seconds)) AS p90_delay_s FROM trip_delays WHERE observed_at > (SELECT max(observed_at) FROM trip_delays) - interval '2 minutes'"
-	$(PSQL) -P pager=off -c "SELECT o.route_id, coalesce(r.short_name, r.long_name) AS route, count(*) AS late_trips, round(avg((o.detail->>'delay_seconds')::int) / 60.0, 1) AS avg_late_min, round(max((o.detail->>'max_delay_seconds')::int) / 60.0, 1) AS worst_min FROM open_incidents o LEFT JOIN gtfs_routes r USING (route_id) WHERE o.kind = 'late' GROUP BY o.route_id, r.short_name, r.long_name ORDER BY late_trips DESC LIMIT 15"
+	$(PSQL) -P pager=off -c "SELECT o.route_id, coalesce(r.short_name, r.long_name) AS route, count(*) AS late_trips, round(avg((o.detail->>'delay_seconds')::int) / 60.0, 1) AS avg_late_min, round(max((o.detail->>'max_delay_seconds')::int) / 60.0, 1) AS worst_min, count(*) FILTER (WHERE (o.detail->>'vehicle_on_trip')::bool) AS running, count(*) FILTER (WHERE NOT (o.detail->>'vehicle_on_trip')::bool) AS not_started FROM open_incidents o LEFT JOIN gtfs_routes r USING (route_id) WHERE o.kind = 'late' GROUP BY o.route_id, r.short_name, r.long_name ORDER BY late_trips DESC LIMIT 15"
 
 tracks:
 	$(PSQL) -c "SELECT count(*) AS vehicles, count(trip_id) AS in_service, max(reported_at) AS latest_report FROM vehicle_tracks"
 
 stall-report:
 	SINCE='$(SINCE)' $(COMPOSE) exec -T -e SINCE postgres psql -U headway -d headway < scripts/stall_quality.sql
+
+# Replays recordings/ through the stall rules and scores every alert.
+# SINCE and UNTIL are UTC, e.g. make evaluate SINCE='2026-12-27 23:30'
+evaluate:
+	go run ./cmd/stalleval -recordings recordings -since '$(SINCE)' -until '$(UNTIL)' -json recordings/evaluation.json

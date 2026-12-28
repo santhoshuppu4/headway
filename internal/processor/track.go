@@ -34,6 +34,10 @@ func decodeReport(value []byte) (report, error) {
 	if err := proto.Unmarshal(value, &entity); err != nil {
 		return report{}, fmt.Errorf("decode vehicle entity: %w", err)
 	}
+	return reportFromEntity(&entity)
+}
+
+func reportFromEntity(entity *gtfs.FeedEntity) (report, error) {
 	vehicle := entity.GetVehicle()
 	vehicleID := vehicle.GetVehicle().GetId()
 	if vehicleID == "" {

@@ -382,3 +382,39 @@ func TestLateTripExpiresAfterLeavingTheFeed(t *testing.T) {
 		t.Fatalf("got %q %v", resolution, err)
 	}
 }
+
+func TestLateTripRecordsWhetherAVehicleIsDrivingIt(t *testing.T) {
+	db := testdb.New(t)
+	ctx := context.Background()
+	s := lateTestStore(t, db)
+	scheduleStop(t, db, "late-1", 10, "08:00:00")
+
+	vehicleOnTrip := func() bool {
+		t.Helper()
+		var onTrip bool
+		if err := db.QueryRow(ctx, `SELECT (detail->>'vehicle_on_trip')::bool FROM incidents WHERE kind = 'late'`).Scan(&onTrip); err != nil {
+			t.Fatal(err)
+		}
+		return onTrip
+	}
+
+	if _, err := s.applyBatch(ctx, nil, predicted(0, 6*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if vehicleOnTrip() {
+		t.Fatal("no vehicle has reported this trip yet")
+	}
+
+	departed := predicted(1, 7*time.Minute)
+	if _, err := db.Exec(ctx, `
+		INSERT INTO vehicle_tracks (vehicle_id, trip_id, route_id, anchor_lat, anchor_lon, moved_at, last_lat, last_lon, reported_at, updated_at)
+		VALUES ('bus-9', 'late-1', '39', 42.3, -71.1, $1, 42.3, -71.1, $1, now())`, departed.ObservedAt); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.applyBatch(ctx, nil, departed); err != nil {
+		t.Fatal(err)
+	}
+	if !vehicleOnTrip() {
+		t.Fatal("bus-9 is now driving the trip")
+	}
+}

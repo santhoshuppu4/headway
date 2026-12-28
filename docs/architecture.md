@@ -148,6 +148,35 @@ is under 2 minutes: a vehicle holding while on schedule is not a problem. When n
 recent delay is known the alert stands. Each stall records the trip delay in
 `detail.delay_seconds`.
 
+### Measuring stall accuracy
+
+`cmd/stalleval` replays the ingester's recordings (`recordings/vehicles` and
+`recordings/trips`, one file per feed snapshot) through the same `rules.apply`
+and `inLayoverZone` code the processor runs, and computes every trip's delay
+over time from the recorded predictions and the loaded schedule. Each stall
+episode is then labelled by what happened to its trip:
+
+- **real**: the trip lost at least 2 minutes between the moment the vehicle
+  stopped moving and the moment it moved on, and was at least 2 minutes behind
+  schedule by then;
+- **false**: the delay is known at both ends and that did not happen;
+- **unknown**: the trip had no fresh delay at one end.
+
+It reports alerts, precision and the share of real stalls kept for three rule
+sets: none, the layover rule, and layover plus the on-schedule rule.
+
+The on-schedule rule and the label both read trip delays, so they are not
+independent. The rule only sees the delay at the moment of the alert, while the
+label compares the delay before the vehicle stopped with the delay after it
+moved, which the rule cannot know. The layover rule uses only the schedule, so
+its numbers carry no such overlap.
+
+The same replay splits late trips by whether a vehicle was driving the trip
+when it crossed 5 minutes. The rest were late before departure: MBTA predicts
+their first stop late because the vehicle assigned to them is still on an
+earlier trip. The processor records the same split live as
+`detail.vehicle_on_trip` on each late incident.
+
 ### Why replays are safe
 
 The processor commits Kafka offsets only after the Postgres transaction for the

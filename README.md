@@ -24,6 +24,7 @@ make ingest  # stream both feeds into Kafka every 10 s, record raw snapshots
 make process # in another terminal: consume vehicle.positions, detect stalls
 make incidents  # open stalls, totals by kind
 make late       # live delay distribution and the routes with the most late trips
+make evaluate SINCE='2026-12-27 23:30'  # replay recordings, score every stall alert
 make tracks     # vehicles tracked so far
 make offsets # in another terminal: per-partition record counts
 make peek    # first 5 vehicle records: partition/offset, key, size

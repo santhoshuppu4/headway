@@ -45,6 +45,11 @@ type observedPrediction struct {
 // matched to the wrong service date.
 const maxPlausibleDelay = 3 * time.Hour
 
+// delayFreshFor is how old a published trip delay may be and still describe
+// the trip now. The trip feed refreshes every few seconds, so anything older
+// means the trip dropped out of the feed.
+const delayFreshFor = 2 * time.Minute
+
 // applyBatch applies one poll's records in a single transaction. Records for
 // a vehicle or trip arrive in order because topics are keyed by those ids, so
 // applying them sequentially is enough. Predictions go first so a stall in
@@ -153,14 +158,13 @@ func (s *store) applyReport(ctx context.Context, tx pgx.Tx, rep report, stats *b
 
 	// A vehicle sitting still while its trip stays on schedule is holding at a
 	// timepoint (MBTA's Silver Line waits at Airport, for example), not stalled.
-	// Only a delay published within the last two minutes is trusted.
 	var delaySeconds *int32
 	if !rep.StartDate.IsZero() {
 		var recent int32
 		err := tx.QueryRow(ctx, `
 			SELECT delay_seconds FROM trip_delays
 			WHERE trip_id = $1 AND start_date = $2 AND observed_at >= $3`,
-			rep.TripID, rep.StartDate, rep.ReportedAt.Add(-2*time.Minute),
+			rep.TripID, rep.StartDate, rep.ReportedAt.Add(-delayFreshFor),
 		).Scan(&recent)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):
@@ -296,26 +300,41 @@ func (s *store) applyPrediction(ctx context.Context, tx pgx.Tx, obs observedPred
 	stats.TripsApplied++
 
 	incidentID := lateIncidentID(obs.TripID, obs.StartDate)
-	switch s.late.decide(delay) {
+	action := s.late.decide(delay)
+	// A trip with no vehicle reporting it has not started: it is predicted to
+	// leave late because its vehicle is still finishing an earlier trip.
+	var vehicleOnTrip bool
+	if action != lateClear {
+		err = tx.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM vehicle_tracks WHERE trip_id = $1 AND reported_at >= $2)`,
+			obs.TripID, obs.ObservedAt.Add(-delayFreshFor),
+		).Scan(&vehicleOnTrip)
+		if err != nil {
+			return fmt.Errorf("check vehicle on trip: %w", err)
+		}
+	}
+	switch action {
 	case lateOpen:
 		var inserted bool
 		err = tx.QueryRow(ctx, `
 			INSERT INTO incidents
 				(incident_id, kind, route_id, direction_id, trip_id, stop_id, started_at, last_seen_at, detail)
 			VALUES ($1, 'late', NULLIF($2, ''), $3, $4, NULLIF($5, ''), $6, $6,
-				jsonb_build_object('start_date', $7::date, 'delay_seconds', $8::int, 'max_delay_seconds', $8::int))
+				jsonb_build_object('start_date', $7::date, 'delay_seconds', $8::int, 'max_delay_seconds', $8::int,
+					'vehicle_on_trip', $9::bool))
 			ON CONFLICT (incident_id) DO UPDATE SET
 				last_seen_at = GREATEST(incidents.last_seen_at, EXCLUDED.last_seen_at),
 				stop_id = EXCLUDED.stop_id,
 				detail = incidents.detail || jsonb_build_object(
 					'delay_seconds', $8::int,
-					'max_delay_seconds', GREATEST((incidents.detail->>'max_delay_seconds')::int, $8::int)),
+					'max_delay_seconds', GREATEST((incidents.detail->>'max_delay_seconds')::int, $8::int),
+					'vehicle_on_trip', $9::bool),
 				-- A trip that recovered or vanished and is late again reopens the
 				-- same incident instead of starting a new one.
 				resolved_at = NULL, resolution = NULL, updated_at = now()
 			RETURNING (xmax = 0)`,
 			incidentID, obs.RouteID, obs.DirectionID, obs.TripID, obs.StopID, obs.ObservedAt,
-			obs.StartDate, delaySeconds,
+			obs.StartDate, delaySeconds, vehicleOnTrip,
 		).Scan(&inserted)
 		if err != nil {
 			return fmt.Errorf("upsert late trip: %w", err)
@@ -326,9 +345,10 @@ func (s *store) applyPrediction(ctx context.Context, tx pgx.Tx, obs observedPred
 	case lateHold:
 		_, err = tx.Exec(ctx, `
 			UPDATE incidents SET last_seen_at = GREATEST(last_seen_at, $2), stop_id = NULLIF($3, ''),
-				detail = detail || jsonb_build_object('delay_seconds', $4::int), updated_at = now()
+				detail = detail || jsonb_build_object('delay_seconds', $4::int, 'vehicle_on_trip', $5::bool),
+				updated_at = now()
 			WHERE incident_id = $1 AND resolved_at IS NULL`,
-			incidentID, obs.ObservedAt, obs.StopID, delaySeconds)
+			incidentID, obs.ObservedAt, obs.StopID, delaySeconds, vehicleOnTrip)
 		if err != nil {
 			return fmt.Errorf("update late trip: %w", err)
 		}

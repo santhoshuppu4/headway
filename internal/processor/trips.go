@@ -29,6 +29,10 @@ func decodeTripUpdate(value []byte) (tripPrediction, error) {
 	if err := proto.Unmarshal(value, &entity); err != nil {
 		return tripPrediction{}, fmt.Errorf("decode trip entity: %w", err)
 	}
+	return predictionFromEntity(&entity)
+}
+
+func predictionFromEntity(entity *gtfs.FeedEntity) (tripPrediction, error) {
 	update := entity.GetTripUpdate()
 	trip := update.GetTrip()
 	if update == nil || trip.GetTripId() == "" || trip.GetStartDate() == "" {
