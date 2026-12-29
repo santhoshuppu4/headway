@@ -57,14 +57,14 @@ observe:
 
 # Everything in containers, built from this checkout. Stop any services
 # started with go run first: they use the same ports and consumer group.
-stack:
-	HOST_UID=$$(id -u) HOST_GID=$$(id -g) PROMETHEUS_TARGETS=stack $(COMPOSE) --profile apps --profile observability up -d --build --wait
+stack: images
+	HOST_UID=$$(id -u) HOST_GID=$$(id -g) PROMETHEUS_TARGETS=stack $(COMPOSE) --profile apps --profile observability up -d --wait
 
 stack-down:
 	$(COMPOSE) --profile apps --profile observability down
 
 images:
-	$(COMPOSE) --profile apps build
+	$(COMPOSE) --profile apps build ingester console
 
 # Breaks the stack one piece at a time and writes docs/chaos-results.md.
 chaos:

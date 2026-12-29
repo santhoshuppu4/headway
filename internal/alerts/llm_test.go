@@ -168,3 +168,28 @@ func TestClaudeReportsRefusals(t *testing.T) {
 		t.Fatalf("a refusal is an api failure, not rejected text: %v", err)
 	}
 }
+
+func TestCutOffRepliesFallBackWithoutPausingTheLLM(t *testing.T) {
+	calls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		json.NewEncoder(w).Encode(map[string]any{
+			"content":     []map[string]string{{"type": "text", "text": `{"headline": "SL1: delays of about 21 min`}},
+			"stop_reason": "max_tokens",
+		})
+	}))
+	defer server.Close()
+	claude := NewClaude("test-key", "test-model")
+	claude.endpoint = server.URL
+	alerter := testAlerter(claude)
+
+	for i := 0; i < breakerFailures+2; i++ {
+		text := alerter.write(context.Background(), sl1, time.Now())
+		if text.source != "template" || text.fallbackReason != "too_long" {
+			t.Fatalf("call %d: got %+v", i, text)
+		}
+	}
+	if calls != breakerFailures+2 {
+		t.Errorf("a cut-off reply is not an outage, so every alert should still try the llm: calls=%d", calls)
+	}
+}

@@ -30,6 +30,9 @@ Reply with only a JSON object: {"headline": "...", "body": "..."}`
 const (
 	maxHeadline = 70
 	maxBody     = 240
+	// Far more than a 310-character alert needs, so the cap only cuts off a
+	// reply that has gone wrong. Live, a 300-token cap cut off real replies.
+	maxOutputTokens = 1024
 )
 
 // Claude writes alert text with the Anthropic Messages API. The caller sets
@@ -72,7 +75,7 @@ func (c *Claude) write(ctx context.Context, f routeFacts) (headline, body string
 	}
 	payload, err := json.Marshal(messagesRequest{
 		Model:     c.model,
-		MaxTokens: 300,
+		MaxTokens: maxOutputTokens,
 		System:    systemPrompt,
 		Messages:  []message{{Role: "user", Content: string(facts)}},
 	})
@@ -104,7 +107,13 @@ func (c *Claude) write(ctx context.Context, f routeFacts) (headline, body string
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		return "", "", fmt.Errorf("anthropic api: decode response: %w", err)
 	}
-	if decoded.StopReason != "end_turn" {
+	switch decoded.StopReason {
+	case "end_turn":
+	case "max_tokens":
+		// The API answered; the reply is just unusable. Not an outage, so it
+		// must not pause the LLM for the alerts after it.
+		return "", "", invalidText{"too_long"}
+	default:
 		return "", "", fmt.Errorf("anthropic api: stopped with %q", decoded.StopReason)
 	}
 	var text strings.Builder

@@ -5,11 +5,11 @@
 #                 Prometheus and Grafana.
 name: headway
 
+# Every Go service runs the same image. Only the ingester builds it: four
+# services building one tag in parallel collide when the image is saved.
 x-headway: &headway
-  build:
-    context: ..
-    dockerfile: deploy/Dockerfile
   image: headway:local
+  pull_policy: never
   restart: unless-stopped
   depends_on:
     redpanda:
@@ -60,6 +60,9 @@ services:
   ingester:
     <<: *headway
     profiles: [apps]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
     command: ["/usr/local/bin/ingester", "-brokers=redpanda:9092", "-record=/recordings"]
     # Writes recordings into the repo's recordings/ as your own user, so the
     # files stay readable from the host. `make stack` fills these in.
