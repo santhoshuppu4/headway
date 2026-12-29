@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/santhoshuppu4/headway/internal/gtfsrt"
+	"github.com/santhoshuppu4/lookout/internal/gtfsrt"
 )
 
 func main() {

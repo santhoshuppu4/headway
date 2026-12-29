@@ -5,6 +5,6 @@ export default defineConfig({
   schema: "./db/schema.ts",
   out: "./drizzle",
   dbCredentials: {
-    url: process.env.DATABASE_URL ?? "postgres://headway:headway@localhost:5432/headway",
+    url: process.env.DATABASE_URL ?? "postgres://lookout:lookout@localhost:5432/lookout",
   },
 });

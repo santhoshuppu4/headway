@@ -1,4 +1,4 @@
-module github.com/santhoshuppu4/headway
+module github.com/santhoshuppu4/lookout
 
 go 1.24.0
 

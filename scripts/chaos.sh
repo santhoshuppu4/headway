@@ -20,10 +20,10 @@ COMPOSE=(docker compose -f deploy/docker-compose.yml --profile apps)
 RESULTS=docs/chaos-results.md
 SERVICES=(ingester processor alerter api)
 
-sql() { "${COMPOSE[@]}" exec -T postgres psql -U headway -d headway -tAc "$1"; }
+sql() { "${COMPOSE[@]}" exec -T postgres psql -U lookout -d lookout -tAc "$1"; }
 
 lag() {
-  "${COMPOSE[@]}" exec -T redpanda rpk group describe headway-processor 2>/dev/null |
+  "${COMPOSE[@]}" exec -T redpanda rpk group describe lookout-processor 2>/dev/null |
     awk '/^TOTAL-LAG/ { print $2 }'
 }
 
@@ -56,7 +56,7 @@ wait_for_recovery() {
         return
       fi
     fi
-    sleep 2
+    sleep 1
   done
   echo "did-not-recover $peak"
 }
@@ -73,25 +73,33 @@ normal=$(lag)
 echo "Normal consumer lag: $normal records"
 
 rows=()
-record() { rows+=("| $1 | ${OUTAGE}s | $2 | $3 | $4 |"); echo "  -> $1: recovered in $2 s, peak lag $3, $4"; }
+# backlog is the lag at the moment the failure is undone, read before the
+# service can start catching up; n/a when Kafka itself is down.
+record() {
+  rows+=("| $1 | ${OUTAGE}s | $2 | $3 | $4 |")
+  echo "  -> $1: backlog $2, caught up in $3 s, $4"
+}
+backlog() { local now; now=$(lag || true); echo "${now:-n/a}"; }
 
 echo "1/4 Killing the processor with SIGKILL for ${OUTAGE}s..."
 dlq_before=$(dead_letters)
 "${COMPOSE[@]}" kill -s KILL processor >/dev/null
 sleep "$OUTAGE"
+held=$(backlog)
 "${COMPOSE[@]}" start processor >/dev/null
 read -r took peak < <(wait_for_recovery "$normal")
 lost=$(( $(dead_letters) - dlq_before ))
-record "Processor killed (SIGKILL)" "$took" "$peak" "$lost new dead letters; resumed from its last commit"
+record "Processor killed (SIGKILL)" "$held" "$took" "$lost new dead letters; resumed from its last commit"
 
 echo "2/4 Freezing Postgres for ${OUTAGE}s..."
 processor_restarts=$(restarts processor)
 "${COMPOSE[@]}" pause postgres >/dev/null
 sleep "$OUTAGE"
+held=$(backlog)
 "${COMPOSE[@]}" unpause postgres >/dev/null
 read -r took peak < <(wait_for_recovery "$normal")
 crashed=$(( $(restarts processor) - processor_restarts ))
-record "Postgres frozen" "$took" "$peak" "processor restarts during outage: $crashed (retried instead)"
+record "Postgres frozen" "$held" "$took" "processor restarts during outage: $crashed (it retried instead)"
 
 echo "3/4 Stopping Kafka for ${OUTAGE}s..."
 "${COMPOSE[@]}" stop redpanda >/dev/null
@@ -101,7 +109,7 @@ read -r took peak < <(wait_for_recovery "$normal")
 sleep 20
 unpublished=$(sql "SELECT count(*) FROM rider_alerts WHERE published_at IS NULL")
 running=$(all_running && echo "all services still running" || echo "a service stopped")
-record "Kafka stopped" "$took" "$peak" "$running; $unpublished alerts still unpublished after 20s"
+record "Kafka stopped" "n/a (peak after restart: $peak)" "$took" "$running; $unpublished alerts unpublished 20s later"
 
 echo "4/4 Killing the alerter with SIGKILL for ${OUTAGE}s..."
 "${COMPOSE[@]}" kill -s KILL alerter >/dev/null
@@ -118,10 +126,11 @@ all_running
   echo "# Chaos test results"
   echo
   echo "Run on $(date -u '+%Y-%m-%d %H:%M UTC') against live MBTA feeds with \`scripts/chaos.sh\`."
-  echo "Normal consumer lag before the run: $normal records. Recovered means back to"
-  echo "twice the normal lag, or 1,000 records, whichever is larger."
+  echo "Normal consumer lag before the run: $normal records. Backlog is the processor's"
+  echo "lag at the moment the failure was undone. Caught up means back to twice the"
+  echo "normal lag or 1,000 records, whichever is larger, sampled about every second."
   echo
-  echo "| Failure | Outage | Recovered in (s) | Peak lag (records) | Checks |"
+  echo "| Failure | Outage | Backlog (records) | Caught up in (s) | Checks |"
   echo "|---|---|---|---|---|"
   printf '%s\n' "${rows[@]}"
   echo

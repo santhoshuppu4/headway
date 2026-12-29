@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/santhoshuppu4/headway/internal/testdb"
+	"github.com/santhoshuppu4/lookout/internal/testdb"
 )
 
 type incidentRow struct {

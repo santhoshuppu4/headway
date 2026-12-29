@@ -1,4 +1,4 @@
-# Scrape targets when headway's services run with go run on the host (make observe).
+# Scrape targets when lookout's services run with go run on the host (make observe).
 global:
   scrape_interval: 10s
   evaluation_interval: 10s

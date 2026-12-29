@@ -106,7 +106,7 @@ export default function Console() {
     <div className="console">
       <header className="topbar">
         <div className="brand">
-          <span className="logo">headway</span>
+          <span className="logo">lookout</span>
           <span className="tagline">Live MBTA reliability</span>
         </div>
         <div className="tiles">

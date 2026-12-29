@@ -1,4 +1,4 @@
-// Package topics names the Kafka topics headway uses and creates them.
+// Package topics names the Kafka topics lookout uses and creates them.
 package topics
 
 import (

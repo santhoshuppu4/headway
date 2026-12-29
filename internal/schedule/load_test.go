@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/santhoshuppu4/headway/internal/testdb"
+	"github.com/santhoshuppu4/lookout/internal/testdb"
 )
 
 func TestParseClock(t *testing.T) {

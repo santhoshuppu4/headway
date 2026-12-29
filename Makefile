@@ -1,7 +1,7 @@
 COMPOSE := docker compose -f deploy/docker-compose.yml
 RPK := $(COMPOSE) exec redpanda rpk
-PSQL := $(COMPOSE) exec postgres psql -U headway -d headway
-TEST_DB_URL := postgres://headway:headway@localhost:5432/headway_test
+PSQL := $(COMPOSE) exec postgres psql -U lookout -d lookout
+TEST_DB_URL := postgres://lookout:lookout@localhost:5432/lookout_test
 
 .PHONY: setup probe test test-integration up down ps migrate schedule ingest process \
 	topics offsets peek metrics incidents late tracks stall-report evaluate alert alerts peek-alerts api console observe stack stack-down images chaos
@@ -17,9 +17,9 @@ test:
 	go test -race -count=1 ./...
 
 test-integration:
-	$(COMPOSE) exec -T postgres psql -U headway -d headway -tc "SELECT 1 FROM pg_database WHERE datname = 'headway_test'" | grep -q 1 \
-		|| $(COMPOSE) exec -T postgres createdb -U headway headway_test
-	HEADWAY_TEST_DATABASE_URL=$(TEST_DB_URL) go test -race -count=1 -v ./internal/... | grep -E '^(--- |ok|FAIL)'
+	$(COMPOSE) exec -T postgres psql -U lookout -d lookout -tc "SELECT 1 FROM pg_database WHERE datname = 'lookout_test'" | grep -q 1 \
+		|| $(COMPOSE) exec -T postgres createdb -U lookout lookout_test
+	LOOKOUT_TEST_DATABASE_URL=$(TEST_DB_URL) go test -race -count=1 -v ./internal/... | grep -E '^(--- |ok|FAIL)'
 
 up:
 	$(COMPOSE) up -d --wait
@@ -85,9 +85,9 @@ peek:
 	$(RPK) topic consume vehicle.positions --num 5 -o start -f '%p/%o  key=%k  %V bytes\n'
 
 metrics:
-	curl -s localhost:9101/metrics | grep '^headway_'
-	curl -s localhost:9102/metrics | grep '^headway_'
-	-curl -s localhost:9103/metrics | grep '^headway_'
+	curl -s localhost:9101/metrics | grep '^lookout_'
+	curl -s localhost:9102/metrics | grep '^lookout_'
+	-curl -s localhost:9103/metrics | grep '^lookout_'
 
 alerts:
 	$(PSQL) -P pager=off -c "SELECT DISTINCT ON (route_id) route_id, version, level, source, fallback_reason, write_ms, headline, body FROM rider_alerts ORDER BY route_id, version DESC"
@@ -108,7 +108,7 @@ tracks:
 	$(PSQL) -c "SELECT count(*) AS vehicles, count(trip_id) AS in_service, max(reported_at) AS latest_report FROM vehicle_tracks"
 
 stall-report:
-	SINCE='$(SINCE)' $(COMPOSE) exec -T -e SINCE postgres psql -U headway -d headway < scripts/stall_quality.sql
+	SINCE='$(SINCE)' $(COMPOSE) exec -T -e SINCE postgres psql -U lookout -d lookout < scripts/stall_quality.sql
 
 # Replays recordings/ through the stall rules and scores every alert.
 # SINCE and UNTIL are UTC, e.g. make evaluate SINCE='2026-12-27 23:30'

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/santhoshuppu4/headway/internal/schedule"
+	"github.com/santhoshuppu4/lookout/internal/schedule"
 )
 
 const mbtaStatic = "https://cdn.mbta.com/MBTA_GTFS.zip"
@@ -20,7 +20,7 @@ const mbtaStatic = "https://cdn.mbta.com/MBTA_GTFS.zip"
 func main() {
 	url := flag.String("url", mbtaStatic, "GTFS zip to download")
 	file := flag.String("file", "", "load this local zip instead of downloading")
-	databaseURL := flag.String("db", envOr("DATABASE_URL", "postgres://headway:headway@localhost:5432/headway"), "Postgres URL")
+	databaseURL := flag.String("db", envOr("DATABASE_URL", "postgres://lookout:lookout@localhost:5432/lookout"), "Postgres URL")
 	flag.Parse()
 
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))

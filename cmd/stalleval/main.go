@@ -16,12 +16,12 @@ import (
 	_ "time/tzdata"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/santhoshuppu4/headway/internal/processor"
+	"github.com/santhoshuppu4/lookout/internal/processor"
 )
 
 func main() {
 	recordings := flag.String("recordings", "recordings", "directory the ingester wrote with -record")
-	databaseURL := flag.String("db", envOr("DATABASE_URL", "postgres://headway:headway@localhost:5432/headway"), "Postgres URL with the schedule loaded")
+	databaseURL := flag.String("db", envOr("DATABASE_URL", "postgres://lookout:lookout@localhost:5432/lookout"), "Postgres URL with the schedule loaded")
 	since := flag.String("since", "", "first snapshot to replay, UTC, e.g. '2026-12-27 23:30' (default: all)")
 	until := flag.String("until", "", "replay snapshots before this UTC time (default: all)")
 	stallAfter := flag.Duration("stall-after", 5*time.Minute, "same as the processor")

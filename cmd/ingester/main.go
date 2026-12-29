@@ -15,9 +15,9 @@ import (
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/santhoshuppu4/headway/internal/gtfsrt"
-	"github.com/santhoshuppu4/headway/internal/ingest"
-	"github.com/santhoshuppu4/headway/internal/topics"
+	"github.com/santhoshuppu4/lookout/internal/gtfsrt"
+	"github.com/santhoshuppu4/lookout/internal/ingest"
+	"github.com/santhoshuppu4/lookout/internal/topics"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 

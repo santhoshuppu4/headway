@@ -1,54 +1,54 @@
 # What should page someone. Thresholds fit MBTA's feeds, which refresh every
 # 10 to 30 seconds.
 groups:
-  - name: headway
+  - name: lookout
     rules:
       - alert: FeedStale
-        expr: max by (feed) (headway_ingest_feed_age_seconds) > 120
+        expr: max by (feed) (lookout_ingest_feed_age_seconds) > 120
         for: 2m
         annotations:
           summary: "The {{ $labels.feed }} feed has not changed for over 2 minutes."
 
       - alert: IngestFailing
-        expr: sum by (feed) (rate(headway_ingest_polls_total{outcome!="ok"}[5m])) > 0.05
+        expr: sum by (feed) (rate(lookout_ingest_polls_total{outcome!="ok"}[5m])) > 0.05
         for: 5m
         annotations:
           summary: "Polls of the {{ $labels.feed }} feed keep failing (fetch or produce)."
 
       - alert: ProcessorBehind
-        expr: sum(headway_processor_consumer_lag) > 5000
+        expr: sum(lookout_processor_consumer_lag) > 5000
         for: 3m
         annotations:
           summary: "The processor is {{ $value }} records behind Kafka."
 
       - alert: ProcessorStuck
-        expr: headway_processor_last_commit_timestamp_seconds > 0 and time() - headway_processor_last_commit_timestamp_seconds > 120
+        expr: lookout_processor_last_commit_timestamp_seconds > 0 and time() - lookout_processor_last_commit_timestamp_seconds > 120
         for: 1m
         annotations:
           summary: "The processor has not committed a batch for over 2 minutes; Postgres may be down."
 
       - alert: PipelineSlow
-        expr: histogram_quantile(0.99, sum by (le) (rate(headway_processor_pipeline_seconds_bucket[5m]))) > 10
+        expr: histogram_quantile(0.99, sum by (le) (rate(lookout_processor_pipeline_seconds_bucket[5m]))) > 10
         for: 5m
         annotations:
           summary: "p99 from feed publish to durable in Postgres is over 10 seconds."
 
       - alert: AlertOutboxStuck
-        expr: headway_alerter_unpublished > 0
+        expr: lookout_alerter_unpublished > 0
         for: 5m
         annotations:
           summary: "Rider alerts are written but Kafka has not accepted them for 5 minutes."
 
       - alert: AlerterStuck
-        expr: headway_alerter_last_pass_timestamp_seconds > 0 and time() - headway_alerter_last_pass_timestamp_seconds > 120
+        expr: lookout_alerter_last_pass_timestamp_seconds > 0 and time() - lookout_alerter_last_pass_timestamp_seconds > 120
         for: 1m
         annotations:
           summary: "The alerter has not finished a pass for over 2 minutes."
 
       - alert: LLMFallingBack
         expr: |
-          sum(rate(headway_alerter_template_fallbacks_total{reason!="llm_off"}[15m]))
-            / sum(rate(headway_alerter_alerts_written_total[15m])) > 0.5
+          sum(rate(lookout_alerter_template_fallbacks_total{reason!="llm_off"}[15m]))
+            / sum(rate(lookout_alerter_alerts_written_total[15m])) > 0.5
         for: 15m
         annotations:
           summary: "Over half of rider alerts are falling back to the template."

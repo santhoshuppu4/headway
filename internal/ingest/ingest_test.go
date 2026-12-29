@@ -13,7 +13,7 @@ import (
 	"time"
 
 	gtfs "github.com/MobilityData/gtfs-realtime-bindings/golang/gtfs"
-	"github.com/santhoshuppu4/headway/internal/gtfsrt"
+	"github.com/santhoshuppu4/lookout/internal/gtfsrt"
 	"github.com/twmb/franz-go/pkg/kgo"
 	"google.golang.org/protobuf/proto"
 )

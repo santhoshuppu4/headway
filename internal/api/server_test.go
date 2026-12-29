@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/santhoshuppu4/headway/internal/testdb"
+	"github.com/santhoshuppu4/lookout/internal/testdb"
 )
 
 var feedAt = time.Date(2026, 12, 28, 17, 0, 0, 0, time.UTC)

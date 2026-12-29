@@ -17,15 +17,15 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/santhoshuppu4/headway/internal/processor"
-	"github.com/santhoshuppu4/headway/internal/topics"
+	"github.com/santhoshuppu4/lookout/internal/processor"
+	"github.com/santhoshuppu4/lookout/internal/topics"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 func main() {
 	brokers := flag.String("brokers", "localhost:19092", "comma-separated Kafka brokers")
-	group := flag.String("group", "headway-processor", "Kafka consumer group")
-	databaseURL := flag.String("db", envOr("DATABASE_URL", "postgres://headway:headway@localhost:5432/headway"), "Postgres URL")
+	group := flag.String("group", "lookout-processor", "Kafka consumer group")
+	databaseURL := flag.String("db", envOr("DATABASE_URL", "postgres://lookout:lookout@localhost:5432/lookout"), "Postgres URL")
 	stallAfter := flag.Duration("stall-after", 5*time.Minute, "how long a vehicle in service must stay put to count as stalled")
 	moveRadius := flag.Float64("move-radius", 50, "meters a vehicle must travel from where it stopped to count as moving")
 	layoverStops := flag.Int("layover-stops", 2, "stops at each end of a trip treated as the layover zone")

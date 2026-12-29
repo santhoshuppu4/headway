@@ -33,7 +33,7 @@ type Client struct {
 func NewClient(timeout time.Duration) *Client {
 	return &Client{
 		HTTP:      &http.Client{Timeout: timeout},
-		UserAgent: "headway/0.1 (+https://github.com/santhoshuppu4/headway)",
+		UserAgent: "lookout/0.1 (+https://github.com/santhoshuppu4/lookout)",
 	}
 }
 

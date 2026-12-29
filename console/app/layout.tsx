@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "headway · live MBTA reliability",
+  title: "lookout · live MBTA reliability",
   description: "Stopped vehicles, late trips and rider alerts across the MBTA, live.",
 };
 

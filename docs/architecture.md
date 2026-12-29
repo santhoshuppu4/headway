@@ -1,4 +1,4 @@
-# headway: architecture
+# lookout: architecture
 
 ## Goal
 
@@ -89,7 +89,7 @@ of that trip, and has stayed within 50 m of where it stopped for 5 minutes or mo
   34 of 38 stall alerts (89%) were within 2 stops of a trip end, at terminals
   such as Medford/Tufts and Riverside or at bus garages. A would-be stall within
   2 stops of either end of its scheduled trip is now suppressed and counted in
-  `headway_processor_stalls_suppressed_total`. Stop sequence numbers alone cannot
+  `lookout_processor_stalls_suppressed_total`. Stop sequence numbers alone cannot
   do this, because MBTA numbers stops 10, 20, 30..., so a trip can start at
   sequence 310. Trips missing from the schedule fall back to treating only
   sequence 0 or 1 as a trip start. `make stall-report` reruns the measurement.
@@ -318,7 +318,7 @@ Grafana scraping those processes on the host. `make stack` runs everything in
 containers, with restart policies, on the same ports.
 
 **What is measured.** Each service serves Prometheus metrics. The Grafana
-dashboard (`deploy/grafana/dashboards/headway.json`, at http://localhost:3001)
+dashboard (`deploy/grafana/dashboards/lookout.json`, at http://localhost:3001)
 shows feed age, consumer lag, latency from MBTA publishing a snapshot to it
 being durable in Postgres, Kafka produce time, incidents opened and resolved,
 why would-be stalls were suppressed, alerts by who wrote them, LLM response

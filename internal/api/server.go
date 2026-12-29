@@ -12,7 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/santhoshuppu4/headway/internal/alerts"
+	"github.com/santhoshuppu4/lookout/internal/alerts"
 )
 
 type Config struct {

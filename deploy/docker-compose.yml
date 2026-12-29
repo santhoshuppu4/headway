@@ -1,14 +1,14 @@
-# Local infrastructure for headway.
+# Local infrastructure for lookout.
 #   make up       Redpanda and Postgres only; run the services with go run.
 #   make observe  adds Prometheus and Grafana, scraping services run with go run.
 #   make stack    everything in containers: infrastructure, services, console,
 #                 Prometheus and Grafana.
-name: headway
+name: lookout
 
 # Every Go service runs the same image. Only the ingester builds it: four
 # services building one tag in parallel collide when the image is saved.
-x-headway: &headway
-  image: headway:local
+x-lookout: &lookout
+  image: lookout:local
   pull_policy: never
   restart: unless-stopped
   depends_on:
@@ -42,23 +42,23 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: headway
-      POSTGRES_PASSWORD: headway # local development only
-      POSTGRES_DB: headway
+      POSTGRES_USER: lookout
+      POSTGRES_PASSWORD: lookout # local development only
+      POSTGRES_DB: lookout
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U headway -d headway"]
+      test: ["CMD-SHELL", "pg_isready -U lookout -d lookout"]
       interval: 5s
       timeout: 3s
       retries: 20
     volumes:
       - postgres-data:/var/lib/postgresql/data
 
-  # headway services (profile "apps"). Same flags as `make ingest` and friends,
+  # lookout services (profile "apps"). Same flags as `make ingest` and friends,
   # pointed at the containers' network names.
   ingester:
-    <<: *headway
+    <<: *lookout
     profiles: [apps]
     build:
       context: ..
@@ -73,16 +73,16 @@ services:
       - "9101:9101"
 
   processor:
-    <<: *headway
+    <<: *lookout
     profiles: [apps]
-    command: ["/usr/local/bin/processor", "-brokers=redpanda:9092", "-db=postgres://headway:headway@postgres:5432/headway"]
+    command: ["/usr/local/bin/processor", "-brokers=redpanda:9092", "-db=postgres://lookout:lookout@postgres:5432/lookout"]
     ports:
       - "9102:9102"
 
   alerter:
-    <<: *headway
+    <<: *lookout
     profiles: [apps]
-    command: ["/usr/local/bin/alerter", "-brokers=redpanda:9092", "-db=postgres://headway:headway@postgres:5432/headway"]
+    command: ["/usr/local/bin/alerter", "-brokers=redpanda:9092", "-db=postgres://lookout:lookout@postgres:5432/lookout"]
     environment:
       # Passed through from your shell; empty means templates only.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -90,9 +90,9 @@ services:
       - "9103:9103"
 
   api:
-    <<: *headway
+    <<: *lookout
     profiles: [apps]
-    command: ["/usr/local/bin/api", "-brokers=redpanda:9092", "-db=postgres://headway:headway@postgres:5432/headway", "-allow-origin=http://localhost:3000"]
+    command: ["/usr/local/bin/api", "-brokers=redpanda:9092", "-db=postgres://lookout:lookout@postgres:5432/lookout", "-allow-origin=http://localhost:3000"]
     ports:
       - "8080:8080"
 
@@ -100,17 +100,17 @@ services:
     profiles: [apps]
     build:
       context: ../console
-    image: headway-console:local
+    image: lookout-console:local
     restart: unless-stopped
     depends_on: [api]
     ports:
       - "3000:3000"
 
   gtfsload:
-    <<: *headway
+    <<: *lookout
     profiles: [tools]
     restart: "no"
-    command: ["/usr/local/bin/gtfsload", "-db=postgres://headway:headway@postgres:5432/headway"]
+    command: ["/usr/local/bin/gtfsload", "-db=postgres://lookout:lookout@postgres:5432/lookout"]
 
   # Observability (profile "observability").
   prometheus:
@@ -137,7 +137,7 @@ services:
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
       GF_AUTH_DISABLE_LOGIN_FORM: "true"
-      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/headway.json
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/lookout.json
       GF_ANALYTICS_REPORTING_ENABLED: "false"
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro

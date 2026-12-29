@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/santhoshuppu4/headway/internal/topics"
+	"github.com/santhoshuppu4/lookout/internal/topics"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 

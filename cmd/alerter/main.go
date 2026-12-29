@@ -16,14 +16,14 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/santhoshuppu4/headway/internal/alerts"
-	"github.com/santhoshuppu4/headway/internal/topics"
+	"github.com/santhoshuppu4/lookout/internal/alerts"
+	"github.com/santhoshuppu4/lookout/internal/topics"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 func main() {
 	brokers := flag.String("brokers", "localhost:19092", "comma-separated Kafka brokers")
-	databaseURL := flag.String("db", envOr("DATABASE_URL", "postgres://headway:headway@localhost:5432/headway"), "Postgres URL")
+	databaseURL := flag.String("db", envOr("DATABASE_URL", "postgres://lookout:lookout@localhost:5432/lookout"), "Postgres URL")
 	interval := flag.Duration("interval", 15*time.Second, "how often to compare routes with their last alert")
 	model := flag.String("llm-model", "claude-haiku-5-5", "Anthropic model that writes alert text")
 	llmTimeout := flag.Duration("llm-timeout", 4*time.Second, "give up on the LLM and use the template after this long")

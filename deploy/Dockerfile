@@ -1,4 +1,4 @@
-# One image with every headway binary; compose picks which one each service
+# One image with every lookout binary; compose picks which one each service
 # runs. Static binaries on distroless: no shell, no package manager, non-root.
 FROM golang:1.24-bookworm AS build
 WORKDIR /src

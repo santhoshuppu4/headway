@@ -102,7 +102,7 @@ func TestFetchDecodesFeed(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.Header.Get("User-Agent"), "headway/") {
+		if !strings.HasPrefix(r.Header.Get("User-Agent"), "lookout/") {
 			t.Errorf("missing User-Agent, got %q", r.Header.Get("User-Agent"))
 		}
 		w.Write(feedBytes)

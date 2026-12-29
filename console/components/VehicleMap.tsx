@@ -13,7 +13,7 @@ const BOSTON: L.LatLngTuple = [42.355, -71.07];
 const TILE_URL = process.env.NEXT_PUBLIC_TILE_URL ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
 const STYLE: Record<VehicleStatus, L.CircleMarkerOptions> = {
-  ok: { radius: 3, color: "#64748b", fillColor: "#64748b", fillOpacity: 0.55, weight: 0 },
+  ok: { radius: 3.5, color: "#0b0f14", fillColor: "#a5c4e0", fillOpacity: 0.85, weight: 0.5 },
   late: { radius: 5.5, color: "#0b0f14", fillColor: "#f5a524", fillOpacity: 0.95, weight: 1 },
   stopped: { radius: 8, color: "#ffffff", fillColor: "#ef4444", fillOpacity: 1, weight: 2 },
 };
@@ -75,7 +75,7 @@ export default function VehicleMap({
           markers.current.set(vehicle.vehicle_id, marker);
         } else {
           marker.setLatLng([vehicle.lat, vehicle.lon]).setStyle(STYLE[status]);
-          marker.setRadius(STYLE[status].radius ?? 3);
+          marker.setRadius(STYLE[status].radius ?? 3.5);
         }
         if (status !== "ok") marker.bringToFront();
         marker.unbindTooltip().bindTooltip(describe(vehicle), { direction: "top", offset: [0, -6], className: "vehicle-tip" });

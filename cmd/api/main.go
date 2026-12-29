@@ -17,15 +17,15 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/santhoshuppu4/headway/internal/api"
-	"github.com/santhoshuppu4/headway/internal/topics"
+	"github.com/santhoshuppu4/lookout/internal/api"
+	"github.com/santhoshuppu4/lookout/internal/topics"
 	"github.com/twmb/franz-go/pkg/kgo"
 )
 
 func main() {
 	addr := flag.String("addr", ":8080", "address to serve on")
 	brokers := flag.String("brokers", "localhost:19092", "comma-separated Kafka brokers")
-	databaseURL := flag.String("db", envOr("DATABASE_URL", "postgres://headway:headway@localhost:5432/headway"), "Postgres URL")
+	databaseURL := flag.String("db", envOr("DATABASE_URL", "postgres://lookout:lookout@localhost:5432/lookout"), "Postgres URL")
 	lateAfter := flag.Duration("late-after", 5*time.Minute, "how late a trip must be right now to show as late")
 	allowOrigin := flag.String("allow-origin", "http://localhost:3000", "console origin allowed to call the API from a browser")
 	summaryEvery := flag.Duration("summary-every", 10*time.Second, "how often to push the summary to open consoles")

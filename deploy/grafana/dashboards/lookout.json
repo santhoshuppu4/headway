@@ -1,8 +1,8 @@
 {
-  "uid": "headway",
-  "title": "headway",
+  "uid": "lookout",
+  "title": "lookout",
   "tags": [
-    "headway"
+    "lookout"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
@@ -45,7 +45,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(headway_ingest_feed_age_seconds{feed=\"vehicles\"})",
+          "expr": "max(lookout_ingest_feed_age_seconds{feed=\"vehicles\"})",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -110,7 +110,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(headway_processor_consumer_lag)",
+          "expr": "sum(lookout_processor_consumer_lag)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -175,7 +175,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(headway_processor_pipeline_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(lookout_processor_pipeline_seconds_bucket[5m])))",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -241,7 +241,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max(headway_alerter_unpublished)",
+          "expr": "max(lookout_alerter_unpublished)",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -302,7 +302,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(increase(headway_alerter_alerts_written_total{source=\"llm\"}[1h])) / sum(increase(headway_alerter_alerts_written_total[1h]))",
+          "expr": "sum(increase(lookout_alerter_alerts_written_total{source=\"llm\"}[1h])) / sum(increase(lookout_alerter_alerts_written_total[1h]))",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
@@ -438,7 +438,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(headway_processor_pipeline_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(lookout_processor_pipeline_seconds_bucket[5m])))",
           "legendFormat": "p50",
           "datasource": {
             "type": "prometheus",
@@ -447,7 +447,7 @@
         },
         {
           "refId": "B",
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(headway_processor_pipeline_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(lookout_processor_pipeline_seconds_bucket[5m])))",
           "legendFormat": "p99",
           "datasource": {
             "type": "prometheus",
@@ -498,7 +498,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (outcome) (rate(headway_processor_records_total[1m]))",
+          "expr": "sum by (outcome) (rate(lookout_processor_records_total[1m]))",
           "legendFormat": "{{outcome}}",
           "datasource": {
             "type": "prometheus",
@@ -549,7 +549,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (topic) (headway_processor_consumer_lag)",
+          "expr": "sum by (topic) (lookout_processor_consumer_lag)",
           "legendFormat": "{{topic}}",
           "datasource": {
             "type": "prometheus",
@@ -600,7 +600,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.99, sum by (le, topic) (rate(headway_ingest_produce_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (le, topic) (rate(lookout_ingest_produce_seconds_bucket[5m])))",
           "legendFormat": "produce {{topic}}",
           "datasource": {
             "type": "prometheus",
@@ -609,7 +609,7 @@
         },
         {
           "refId": "B",
-          "expr": "histogram_quantile(0.99, sum by (le, feed) (rate(headway_ingest_fetch_seconds_bucket[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (le, feed) (rate(lookout_ingest_fetch_seconds_bucket[5m])))",
           "legendFormat": "fetch {{feed}}",
           "datasource": {
             "type": "prometheus",
@@ -673,7 +673,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (kind) (rate(headway_processor_incidents_opened_total[10m])) * 3600",
+          "expr": "sum by (kind) (rate(lookout_processor_incidents_opened_total[10m])) * 3600",
           "legendFormat": "{{kind}}",
           "datasource": {
             "type": "prometheus",
@@ -724,7 +724,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (kind, resolution) (rate(headway_processor_incidents_resolved_total[10m])) * 3600",
+          "expr": "sum by (kind, resolution) (rate(lookout_processor_incidents_resolved_total[10m])) * 3600",
           "legendFormat": "{{kind}} {{resolution}}",
           "datasource": {
             "type": "prometheus",
@@ -775,7 +775,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (reason) (rate(headway_processor_stalls_suppressed_total[10m])) * 3600",
+          "expr": "sum by (reason) (rate(lookout_processor_stalls_suppressed_total[10m])) * 3600",
           "legendFormat": "{{reason}}",
           "datasource": {
             "type": "prometheus",
@@ -839,7 +839,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (source) (rate(headway_alerter_alerts_written_total[15m])) * 3600",
+          "expr": "sum by (source) (rate(lookout_alerter_alerts_written_total[15m])) * 3600",
           "legendFormat": "{{source}}",
           "datasource": {
             "type": "prometheus",
@@ -890,7 +890,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(headway_alerter_llm_seconds_bucket[15m])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(lookout_alerter_llm_seconds_bucket[15m])))",
           "legendFormat": "p50",
           "datasource": {
             "type": "prometheus",
@@ -899,7 +899,7 @@
         },
         {
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(headway_alerter_llm_seconds_bucket[15m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(lookout_alerter_llm_seconds_bucket[15m])))",
           "legendFormat": "p95",
           "datasource": {
             "type": "prometheus",
@@ -950,7 +950,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (reason) (rate(headway_alerter_template_fallbacks_total[15m])) * 3600",
+          "expr": "sum by (reason) (rate(lookout_alerter_template_fallbacks_total[15m])) * 3600",
           "legendFormat": "{{reason}}",
           "datasource": {
             "type": "prometheus",

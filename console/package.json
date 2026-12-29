@@ -1,5 +1,5 @@
 {
-  "name": "headway-console",
+  "name": "lookout-console",
   "private": true,
   "scripts": {
     "dev": "next dev",

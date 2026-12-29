@@ -12,16 +12,16 @@ jobs:
       postgres:
         image: postgres:16-alpine
         env:
-          POSTGRES_USER: headway
-          POSTGRES_PASSWORD: headway
-          POSTGRES_DB: headway_test
+          POSTGRES_USER: lookout
+          POSTGRES_PASSWORD: lookout
+          POSTGRES_DB: lookout_test
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U headway -d headway_test"
+          --health-cmd "pg_isready -U lookout -d lookout_test"
           --health-interval 5s --health-timeout 3s --health-retries 20
     env:
-      HEADWAY_TEST_DATABASE_URL: postgres://headway:headway@localhost:5432/headway_test
+      LOOKOUT_TEST_DATABASE_URL: postgres://lookout:lookout@localhost:5432/lookout_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

@@ -16,16 +16,16 @@ import (
 )
 
 // New gives the calling test package its own database, named after
-// HEADWAY_TEST_DATABASE_URL's database plus the package directory, then wipes
+// LOOKOUT_TEST_DATABASE_URL's database plus the package directory, then wipes
 // it and applies the Drizzle migrations. Go runs test packages in parallel, so
 // a shared database would let one package wipe another's tables mid-test.
 // The variable is deliberately separate from DATABASE_URL so a test can never
 // wipe a development database by accident; the test is skipped when it is unset.
 func New(t testing.TB) *pgxpool.Pool {
 	t.Helper()
-	url := os.Getenv("HEADWAY_TEST_DATABASE_URL")
+	url := os.Getenv("LOOKOUT_TEST_DATABASE_URL")
 	if url == "" {
-		t.Skip("HEADWAY_TEST_DATABASE_URL not set")
+		t.Skip("LOOKOUT_TEST_DATABASE_URL not set")
 	}
 	ctx := context.Background()
 
